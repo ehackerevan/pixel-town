@@ -1,0 +1,4526 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="像素微鎮 PixelTown — 以 HTML5 Canvas 打造的溫馨田園像素風格城鎮模擬遊戲。" />
+  <title>像素微鎮 PixelTown — 田園像素城鎮模擬</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%234a7f32'/%3E%3Cpolygon points='2,8 8,2 14,8' fill='%23c94b3b'/%3E%3Crect x='4' y='8' width='8' height='6' fill='%23f4e8cd'/%3E%3Crect x='7' y='10' width='2' height='4' fill='%236e4526'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --wood-dark: #2a1c14;
+      --wood-mid: #4a3020;
+      --wood-light: #714c33;
+      --wood-hi: #9a6c49;
+      --parchment: #f4e8cd;
+      --parchment-deep: #e2d0ab;
+      --ink: #2b1d12;
+      --ink-muted: #654b37;
+      --gold: #f0b83e;
+      --gold-dark: #a86c16;
+      --leaf: #569942;
+      --leaf-dark: #346628;
+      --berry: #c94b3b;
+      --sky: #4c8cb5;
+      --shadow-px: 0 3px 0 #1b110b;
+      --hud-top: 62px;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1f2b1c;
+      color: var(--parchment);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Segoe UI", system-ui, monospace, sans-serif;
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    /* Pixel-styled containers */
+    .px-panel {
+      background: var(--wood-dark);
+      border: 2px solid #160e09;
+      box-shadow:
+        inset 0 2px 0 var(--wood-light),
+        inset 0 -2px 0 #1c120c,
+        inset 2px 0 0 var(--wood-mid),
+        inset -2px 0 0 var(--wood-mid),
+        0 4px 0 rgba(0, 0, 0, 0.35);
+      border-radius: 3px;
+    }
+
+    .px-parchment {
+      background: var(--parchment);
+      color: var(--ink);
+      border: 2px solid var(--wood-dark);
+      box-shadow:
+        inset 0 2px 0 #fff8e8,
+        inset 0 -2px 0 #cbb58a,
+        0 3px 0 rgba(0, 0, 0, 0.3);
+      border-radius: 3px;
+    }
+
+    .px-btn {
+      appearance: none;
+      background: var(--wood-mid);
+      color: var(--parchment);
+      border: 2px solid #160e09;
+      box-shadow: inset 0 2px 0 var(--wood-hi), inset 0 -2px 0 #2d1b10;
+      border-radius: 3px;
+      padding: 4px 8px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: transform 0.06s ease, filter 0.1s ease;
+      white-space: nowrap;
+    }
+
+    .px-btn:hover:not(:disabled) {
+      filter: brightness(1.12);
+    }
+
+    .px-btn:active:not(:disabled) {
+      transform: translateY(1px);
+      box-shadow: inset 0 1px 0 var(--wood-mid);
+    }
+
+    .px-btn:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+
+    .px-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .px-btn.active {
+      background: var(--leaf);
+      color: #fffef5;
+      box-shadow: inset 0 2px 0 #82c76a, inset 0 -2px 0 var(--leaf-dark);
+    }
+
+    .px-btn.warn {
+      background: var(--berry);
+      color: #fff8f2;
+      box-shadow: inset 0 2px 0 #e97767, inset 0 -2px 0 #84281d;
+    }
+
+    .px-btn.gold {
+      background: #c78b24;
+      color: #fffdf5;
+      box-shadow: inset 0 2px 0 #f4ca68, inset 0 -2px 0 #875810;
+    }
+
+    /* Main game canvas */
+    #game-wrap {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #game-canvas.mode-build { cursor: crosshair; }
+    #game-canvas.mode-demolish { cursor: not-allowed; }
+    #game-canvas.dragging { cursor: grabbing; }
+
+    /* Top HUD Bar */
+    #top-bar {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 8px;
+      padding: 5px 8px;
+      pointer-events: auto;
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .town-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: var(--gold);
+      text-shadow: 0 2px 0 #140c07;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .lv-badge {
+      background: var(--leaf);
+      color: #fffef5;
+      border: 2px solid #160e09;
+      box-shadow: inset 0 1px 0 #8bd173;
+      padding: 1px 5px;
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 3px;
+    }
+
+    .res-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .res-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #1f140d;
+      border: 2px solid #140c07;
+      box-shadow: inset 0 1px 0 #4d3524;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .res-icon {
+      width: 14px;
+      height: 14px;
+      image-rendering: pixelated;
+      flex-shrink: 0;
+    }
+
+    .res-val {
+      font-weight: 800;
+      font-size: 12.5px;
+      color: #fff6e0;
+    }
+
+    .res-delta {
+      font-size: 10.5px;
+      font-weight: 700;
+      opacity: 0.9;
+    }
+
+    .res-delta.pos { color: #8ce06c; }
+    .res-delta.neg { color: #ff8a78; }
+    .res-delta.flat { color: #bda88d; }
+
+    .time-cluster {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .clock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #1f140d;
+      border: 2px solid #140c07;
+      box-shadow: inset 0 1px 0 #4d3524;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      font-size: 11.5px;
+    }
+
+    .season-tag {
+      padding: 1px 5px;
+      border-radius: 2px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #1c120a;
+    }
+
+    .speed-group {
+      display: inline-flex;
+      gap: 2px;
+    }
+
+    .speed-group .px-btn {
+      padding: 3px 5px;
+      font-size: 11px;
+      min-width: 24px;
+    }
+
+    /* Left Quest Tracker Widget */
+    #quest-box {
+      position: fixed;
+      top: var(--hud-top);
+      left: 8px;
+      z-index: 15;
+      width: 236px;
+      max-width: calc(100vw - 16px);
+      padding: 8px 10px;
+      transition: transform 0.15s ease;
+    }
+
+    #quest-box.collapsed .quest-body {
+      display: none;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-weight: 800;
+      font-size: 12px;
+      color: var(--gold);
+    }
+
+    .quest-item {
+      margin-top: 6px;
+      padding: 6px 8px;
+      background: #1e130c;
+      border: 1px solid #4e3523;
+      border-radius: 2px;
+      font-size: 12px;
+    }
+
+    .quest-title {
+      font-weight: 700;
+      color: #fff6e0;
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .quest-desc {
+      color: #ccb89b;
+      font-size: 11px;
+      margin-top: 2px;
+    }
+
+    .quest-bar {
+      height: 6px;
+      background: #120b07;
+      border: 1px solid #4e3523;
+      margin-top: 5px;
+      overflow: hidden;
+    }
+
+    .quest-bar-fill {
+      height: 100%;
+      background: var(--leaf);
+      transition: width 0.25s ease;
+    }
+
+    .quest-reward {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Right Inspector Panel */
+    #inspector {
+      position: fixed;
+      top: var(--hud-top);
+      right: 8px;
+      z-index: 16;
+      width: 268px;
+      max-width: calc(100vw - 16px);
+      max-height: calc(100vh - var(--hud-top) - 155px);
+      overflow-y: auto;
+      padding: 10px;
+      display: none;
+    }
+
+    #inspector.visible {
+      display: block;
+    }
+
+    .insp-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--wood-mid);
+    }
+
+    .insp-thumb {
+      width: 40px;
+      height: 40px;
+      background: #1d281a;
+      border: 2px solid #140c07;
+      image-rendering: pixelated;
+      flex-shrink: 0;
+    }
+
+    .insp-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--gold);
+    }
+
+    .insp-sub {
+      font-size: 11px;
+      color: #ccb89b;
+    }
+
+    .insp-section {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid #483020;
+      font-size: 12px;
+    }
+
+    .insp-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 0;
+    }
+
+    .combo-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      padding: 2px 6px;
+      margin: 2px 3px 2px 0;
+      border-radius: 2px;
+      font-weight: 700;
+    }
+
+    .combo-chip.pos {
+      background: #274520;
+      color: #a4f085;
+      border: 1px solid #4a7d3d;
+    }
+
+    .combo-chip.neg {
+      background: #4d221d;
+      color: #ff9c8f;
+      border: 1px solid #8a3a31;
+    }
+
+    .insp-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Toast Notifications */
+    #toast-stack {
+      position: fixed;
+      top: var(--hud-top);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      max-width: 90vw;
+    }
+
+    .toast {
+      background: var(--wood-dark);
+      color: #fff7e3;
+      border: 2px solid var(--gold);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      padding: 6px 14px;
+      border-radius: 3px;
+      font-weight: 700;
+      font-size: 13px;
+      animation: toastIn 0.2s ease-out;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Bottom Build Dock */
+    #bottom-dock {
+      position: fixed;
+      bottom: 8px;
+      left: 8px;
+      right: 162px;
+      z-index: 20;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dock-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .cat-strip {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .tool-strip {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .build-cards {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 2px 1px 4px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--wood-light) var(--wood-dark);
+    }
+
+    .build-card {
+      flex: 0 0 auto;
+      width: 112px;
+      background: #21150e;
+      border: 2px solid #140c07;
+      box-shadow: inset 0 1px 0 #553927;
+      border-radius: 3px;
+      padding: 5px 6px;
+      color: var(--parchment);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      position: relative;
+      transition: transform 0.08s ease, border-color 0.1s ease;
+    }
+
+    .build-card:hover:not(:disabled) {
+      border-color: var(--gold);
+      transform: translateY(-2px);
+    }
+
+    .build-card.selected {
+      background: #2f4324;
+      border-color: #9be678;
+      box-shadow: inset 0 1px 0 #6ca652, 0 0 0 1px #9be678;
+    }
+
+    .build-card.locked {
+      opacity: 0.52;
+      cursor: not-allowed;
+    }
+
+    .build-card.unaffordable .card-cost {
+      color: #ff9c8f;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-icon {
+      width: 28px;
+      height: 28px;
+      image-rendering: pixelated;
+      background: #1a2417;
+      border: 1px solid #3c291c;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .card-name {
+      font-weight: 800;
+      font-size: 12px;
+      line-height: 1.15;
+      color: #fff6e0;
+    }
+
+    .card-size {
+      font-size: 10px;
+      color: #bca68a;
+    }
+
+    .card-cost {
+      font-size: 10.5px;
+      color: var(--gold);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-hint {
+      font-size: 10px;
+      color: #c5b194;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lock-tag {
+      position: absolute;
+      top: 3px;
+      right: 4px;
+      font-size: 10px;
+      background: #140c07;
+      color: var(--gold);
+      padding: 0 4px;
+      border-radius: 2px;
+      font-weight: 800;
+    }
+
+    /* Minimap & Camera Controls */
+    #minimap-wrap {
+      position: fixed;
+      bottom: 8px;
+      right: 8px;
+      z-index: 20;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      align-items: center;
+    }
+
+    #minimap-canvas {
+      width: 132px;
+      height: 132px;
+      image-rendering: pixelated;
+      border: 2px solid #140c07;
+      cursor: pointer;
+      display: block;
+    }
+
+    .cam-row {
+      display: flex;
+      gap: 4px;
+      width: 100%;
+    }
+
+    .cam-row .px-btn {
+      flex: 1;
+      padding: 2px 4px;
+      font-size: 11px;
+    }
+
+    /* Native Modal Dialogs (Modern Web Guidance compliant) */
+    dialog {
+      padding: 0;
+      border: none;
+      background: transparent;
+      max-width: min(520px, 94vw);
+      max-height: 88vh;
+      color: var(--ink);
+    }
+
+    dialog[open] {
+      display: flex;
+    }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      background: rgba(15, 10, 6, 0.65);
+      backdrop-filter: blur(2px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .modal-shell {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      background: var(--wood-dark);
+      color: var(--gold);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid #160e09;
+    }
+
+    .modal-head h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+    }
+
+    .modal-body {
+      padding: 14px;
+      overflow-y: auto;
+      background: var(--parchment);
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .modal-foot {
+      padding: 10px 14px;
+      background: var(--parchment-deep);
+      border-top: 2px solid #c6b084;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .event-choices {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .choice-btn {
+      text-align: left;
+      padding: 9px 12px;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-card {
+      background: #fbf3e2;
+      border: 2px solid #c9b288;
+      border-radius: 3px;
+      padding: 8px 10px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-weight: 700;
+    }
+
+    .stat-num {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .save-textarea {
+      width: 100%;
+      height: 86px;
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      padding: 6px;
+      border: 2px solid var(--wood-mid);
+      background: #fffaf0;
+      color: var(--ink);
+      resize: vertical;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      font-size: 11px;
+      font-family: ui-monospace, monospace;
+      font-weight: 700;
+      background: var(--wood-dark);
+      color: var(--parchment);
+      border-radius: 2px;
+    }
+
+    /* Responsive adjustments for smaller screens */
+    @media (max-width: 780px) {
+      #bottom-dock {
+        right: 8px;
+      }
+      #minimap-wrap {
+        display: none;
+      }
+      #quest-box {
+        width: 210px;
+      }
+      .res-pill {
+        min-width: auto;
+        padding: 2px 6px;
+      }
+      .res-delta {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="game-canvas" aria-label="像素微鎮遊戲地圖畫布"></canvas>
+  </div>
+
+  <!-- Top Resource & Control Bar -->
+  <header id="top-bar" class="px-panel">
+    <div class="brand-cluster">
+      <h1 class="town-title">
+        <span>🏡 像素微鎮</span>
+        <span id="town-lv-badge" class="lv-badge">Lv.1 開拓村落</span>
+      </h1>
+    </div>
+
+    <div class="res-strip" aria-label="城鎮資源">
+      <div class="res-pill" title="金幣（建造、稅收與商業收益）">
+        <canvas class="res-icon" data-icon="gold" width="14" height="14"></canvas>
+        <span id="res-gold" class="res-val">320</span>
+        <span id="delta-gold" class="res-delta pos">+0</span>
+      </div>
+      <div class="res-pill" title="木材（伐木場與開墾林地）">
+        <canvas class="res-icon" data-icon="wood" width="14" height="14"></canvas>
+        <span id="res-wood" class="res-val">45</span>
+        <span id="delta-wood" class="res-delta pos">+0</span>
+      </div>
+      <div class="res-pill" title="石材（採石場開採）">
+        <canvas class="res-icon" data-icon="stone" width="14" height="14"></canvas>
+        <span id="res-stone" class="res-val">20</span>
+        <span id="delta-stone" class="res-delta flat">+0</span>
+      </div>
+      <div class="res-pill" title="糧食（農田、漁屋產出；每日由居民消耗）">
+        <canvas class="res-icon" data-icon="food" width="14" height="14"></canvas>
+        <span id="res-food" class="res-val">40</span>
+        <span id="delta-food" class="res-delta pos">+0</span>
+      </div>
+      <div class="res-pill" title="人口 / 住宅容量">
+        <canvas class="res-icon" data-icon="pop" width="14" height="14"></canvas>
+        <span id="res-pop" class="res-val">4/8</span>
+      </div>
+      <div class="res-pill" title="城鎮幸福度（影響稅收、效率與人口成長）">
+        <canvas class="res-icon" data-icon="happy" width="14" height="14"></canvas>
+        <span id="res-happy" class="res-val">72%</span>
+      </div>
+    </div>
+
+    <div class="time-cluster">
+      <div class="clock-pill">
+        <span id="season-badge" class="season-tag" style="background:#9ae072;">春</span>
+        <span id="clock-text">第1年 第1日 08:00</span>
+        <span id="weather-icon" title="目前天氣">☀️</span>
+      </div>
+      <div class="speed-group" role="group" aria-label="時間流速">
+        <button id="spd-0" type="button" class="px-btn" title="暫停 (Space)">❚❚</button>
+        <button id="spd-1" type="button" class="px-btn active" title="1倍速 (1)">1x</button>
+        <button id="spd-2" type="button" class="px-btn" title="2倍速 (2)">2x</button>
+        <button id="spd-4" type="button" class="px-btn" title="4倍速 (3)">4x</button>
+      </div>
+      <button id="btn-bgm" type="button" class="px-btn" title="開關田園 8-bit 音樂">🎵 關</button>
+      <button id="btn-sfx" type="button" class="px-btn active" title="開關音效">🔊</button>
+      <button id="btn-stats" type="button" class="px-btn" title="城鎮總覽與說明">📊 總覽</button>
+      <button id="btn-save" type="button" class="px-btn gold" title="存檔、匯出與新地圖">💾 存檔</button>
+    </div>
+  </header>
+
+  <!-- Left Guided Quest Panel -->
+  <aside id="quest-box" class="px-panel" aria-label="城鎮目標">
+    <div class="panel-head">
+      <span>📜 發展目標</span>
+      <button id="btn-toggle-quest" type="button" class="px-btn" style="padding:1px 6px;font-size:11px;">收合</button>
+    </div>
+    <div class="quest-body" id="quest-list"></div>
+  </aside>
+
+  <!-- Floating Toasts -->
+  <div id="toast-stack" aria-live="polite"></div>
+
+  <!-- Right Inspector Panel -->
+  <aside id="inspector" class="px-panel" aria-label="選取資訊面板"></aside>
+
+  <!-- Bottom Build Dock -->
+  <nav id="bottom-dock" class="px-panel" aria-label="建造與工具列">
+    <div class="dock-tabs">
+      <div id="cat-strip" class="cat-strip" role="tablist"></div>
+      <div class="tool-strip">
+        <button id="tool-inspect" type="button" class="px-btn active" title="檢視 / 拖曳地圖 (Esc)">👆 檢視</button>
+        <button id="tool-demolish" type="button" class="px-btn warn" title="拆除建築或道路 (X)">🪓 拆除</button>
+      </div>
+    </div>
+    <div id="build-cards" class="build-cards"></div>
+  </nav>
+
+  <!-- Minimap & Zoom -->
+  <aside id="minimap-wrap" class="px-panel" aria-label="小地圖與鏡頭控制">
+    <canvas id="minimap-canvas" width="144" height="144"></canvas>
+    <div class="cam-row">
+      <button id="btn-zoom-out" type="button" class="px-btn" title="縮小 (-)">－</button>
+      <button id="btn-center" type="button" class="px-btn" title="回到小鎮中心 (C)">⌂</button>
+      <button id="btn-zoom-in" type="button" class="px-btn" title="放大 (+)">＋</button>
+    </div>
+  </aside>
+
+  <!-- Random Event Dialog -->
+  <dialog id="event-dialog" aria-labelledby="event-dialog-title">
+    <div class="modal-shell px-parchment">
+      <div class="modal-head">
+        <h1 id="event-dialog-title">田園事件</h1>
+      </div>
+      <div class="modal-body">
+        <p id="event-dialog-desc" style="margin:0;font-size:13.5px;line-height:1.6;"></p>
+        <div id="event-dialog-choices" class="event-choices"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Town Overview & Help Dialog -->
+  <dialog id="stats-dialog" closedby="any" aria-labelledby="stats-dialog-title">
+    <div class="modal-shell px-parchment">
+      <div class="modal-head">
+        <h1 id="stats-dialog-title">📊 城鎮發展總覽與攻略</h1>
+        <form method="dialog"><button class="px-btn" value="close" aria-label="關閉">✕</button></form>
+      </div>
+      <div class="modal-body" id="stats-dialog-body"></div>
+      <div class="modal-foot">
+        <form method="dialog"><button class="px-btn active" value="close" autofocus>知道了</button></form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Save / Load / New Map Dialog -->
+  <dialog id="save-dialog" closedby="any" aria-labelledby="save-dialog-title">
+    <div class="modal-shell px-parchment">
+      <div class="modal-head">
+        <h1 id="save-dialog-title">💾 存檔管理與新地圖</h1>
+        <form method="dialog"><button class="px-btn" value="close" aria-label="關閉">✕</button></form>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 10px;">系統每 30 秒會自動儲存至本機瀏覽器。你也可以隨時手動儲存、匯出 JSON 備份，或生成全新田園地形。</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+          <button id="act-save-now" type="button" class="px-btn active" autofocus>💾 立即存檔</button>
+          <button id="act-export-json" type="button" class="px-btn gold">📤 匯出 JSON</button>
+          <button id="act-new-map" type="button" class="px-btn warn">🌱 生成新地圖</button>
+        </div>
+        <label for="save-json-box" style="display:block;font-weight:700;margin-bottom:4px;">存檔資料（可複製備份，或貼上後點選匯入）：</label>
+        <textarea id="save-json-box" class="save-textarea" placeholder="點選「匯出 JSON」產生備份字串，或在此貼上存檔 JSON 後點選「匯入存檔」..."></textarea>
+        <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="act-import-json" type="button" class="px-btn">📥 匯入存檔</button>
+          <button id="act-download-json" type="button" class="px-btn">⬇ 下載 .json 檔</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <form method="dialog"><button class="px-btn" value="close">關閉</button></form>
+      </div>
+    </div>
+  </dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+     1. CONSTANTS, PALETTES & GAME CONFIGURATION
+     ========================================================================= */
+  const MAP_SIZE = 36;
+  const TILE = 24;
+  const SAVE_KEY = 'pixeltown_pastoral_save_v1';
+
+  const TERRAIN = {
+    GRASS: 0,
+    WATER: 1,
+    FOREST: 2,
+    ROCK: 3,
+    FERTILE: 4
+  };
+
+  const ROAD = {
+    NONE: 0,
+    DIRT: 1,
+    STONE: 2,
+    BRIDGE: 3
+  };
+
+  const SEASONS = [
+    {
+      name: '春', badgeBg: '#9be274', foodMult: 1.0, popRate: 1.25,
+      grass: ['#6ea64b', '#669d44', '#75ad50', '#689f46'],
+      fertile: ['#588f3b', '#528736'],
+      treeA: '#4a8d3c', treeB: '#6db553', treeHi: '#9ad66f', blossom: '#f7b6c8',
+      water: ['#4b94c7', '#5aa3d4', '#7ac1eb'],
+      snow: false, ambient: 'rgba(255, 245, 220, 0.04)'
+    },
+    {
+      name: '夏', badgeBg: '#f2c94c', foodMult: 1.2, popRate: 1.0,
+      grass: ['#5c9940', '#55903a', '#65a246', '#5a963e'],
+      fertile: ['#488031', '#42782c'],
+      treeA: '#357830', treeB: '#4f9940', treeHi: '#7cc257', blossom: null,
+      water: ['#3a88bf', '#4b9bd1', '#78c5ed'],
+      snow: false, ambient: 'rgba(255, 232, 165, 0.06)'
+    },
+    {
+      name: '秋', badgeBg: '#e88b45', foodMult: 1.15, popRate: 1.0,
+      grass: ['#9c9446', '#91893f', '#a89d4e', '#8f8740'],
+      fertile: ['#7f7a36', '#747030'],
+      treeA: '#b55628', treeB: '#d97a30', treeHi: '#f0b143', blossom: null,
+      water: ['#4784ad', '#5694bd', '#7db6d9'],
+      snow: false, ambient: 'rgba(235, 160, 85, 0.07)'
+    },
+    {
+      name: '冬', badgeBg: '#a6d8f0', foodMult: 0.7, popRate: 0.75,
+      grass: ['#dce8ec', '#d0dfe6', '#e5f0f3', '#c9dae3'],
+      fertile: ['#b8cad1', '#aec2ca'],
+      treeA: '#3b645c', treeB: '#538076', treeHi: '#e8f4f8', blossom: null,
+      water: ['#5b8dad', '#6ea0bf', '#9dc9e3'],
+      snow: true, ambient: 'rgba(180, 220, 255, 0.08)'
+    }
+  ];
+
+  const CATEGORIES = [
+    { id: 'infra', label: '🛣 基建' },
+    { id: 'house', label: '🏠 住宅' },
+    { id: 'prod',  label: '🌾 生產' },
+    { id: 'comm',  label: '🥖 商業' },
+    { id: 'pub',   label: '⛲ 公共' }
+  ];
+
+  const BUILDINGS = {
+    dirt_road: {
+      id: 'dirt_road', name: '泥土路', cat: 'infra', w: 1, h: 1, isRoad: ROAD.DIRT, dragPaint: true,
+      cost: { gold: 4 }, unlockLv: 1,
+      desc: '鄉間泥土小徑，居民移速 +40%，自動拼接。'
+    },
+    stone_road: {
+      id: 'stone_road', name: '石磚路', cat: 'infra', w: 1, h: 1, isRoad: ROAD.STONE, dragPaint: true,
+      cost: { gold: 10, stone: 1 }, unlockLv: 1,
+      desc: '整潔石板大道，居民移速 +80%，美化街景。'
+    },
+    bridge: {
+      id: 'bridge', name: '木橋', cat: 'infra', w: 1, h: 1, isRoad: ROAD.BRIDGE, onWater: true, dragPaint: true,
+      cost: { gold: 18, wood: 4 }, unlockLv: 1,
+      desc: '架設於河面上，串聯兩岸農田與村落。'
+    },
+    cottage: {
+      id: 'cottage', name: '木造小屋', cat: 'house', w: 1, h: 1,
+      cost: { gold: 35, wood: 6 }, unlockLv: 1,
+      popCap: 4, prod: { gold: 7 }, upkeep: 0,
+      desc: '溫馨茅草與木樑小屋，提供 4 人口上限與基礎稅收。',
+      upgradeTo: null
+    },
+    manor: {
+      id: 'manor', name: '紅磚洋房', cat: 'house', w: 2, h: 2,
+      cost: { gold: 140, wood: 12, stone: 10 }, unlockLv: 2,
+      popCap: 12, prod: { gold: 24 }, upkeep: 0,
+      desc: '雙層紅磚庭園宅邸，提供 12 人口上限與豐厚稅收。'
+    },
+    farm: {
+      id: 'farm', name: '小麥農田', cat: 'prod', w: 1, h: 1, dragPaint: true,
+      cost: { gold: 25, wood: 2 }, unlockLv: 1,
+      jobs: 2, prod: { food: 7 },
+      desc: '種植金黃麥穗。靠河或肥沃地 +30%，風車範圍內再 +40%。'
+    },
+    lumber: {
+      id: 'lumber', name: '伐木場', cat: 'prod', w: 2, h: 2,
+      cost: { gold: 55, wood: 4 }, unlockLv: 1,
+      jobs: 3, prod: { wood: 5 }, auraRadius: 3,
+      desc: '依周圍森林數量產出木材，森林越多效率越高。'
+    },
+    quarry: {
+      id: 'quarry', name: '採石場', cat: 'prod', w: 2, h: 2, nearRock: true,
+      cost: { gold: 75, wood: 8 }, unlockLv: 1,
+      jobs: 3, prod: { stone: 5 }, auraRadius: 3,
+      desc: '須鄰近岩脈建造。產出石材，但噪音會影響緊鄰住宅。'
+    },
+    fishery: {
+      id: 'fishery', name: '河畔漁屋', cat: 'prod', w: 1, h: 1, nearWater: true,
+      cost: { gold: 50, wood: 6 }, unlockLv: 1,
+      jobs: 2, prod: { food: 6, gold: 4 },
+      desc: '建於河岸旁，冬季也不受減產影響，穩定供應鮮魚。'
+    },
+    windmill: {
+      id: 'windmill', name: '風車磨坊', cat: 'prod', w: 2, h: 2,
+      cost: { gold: 115, wood: 12, stone: 6 }, unlockLv: 1,
+      jobs: 2, prod: { food: 6 }, auraRadius: 4,
+      desc: '使半徑 4 格內所有小麥農田產量 +40%，並支援麵包坊。'
+    },
+    shop: {
+      id: 'shop', name: '雜貨鋪', cat: 'comm', w: 1, h: 1,
+      cost: { gold: 75, wood: 8 }, unlockLv: 1,
+      jobs: 2, prod: { gold: 15 }, auraRadius: 3,
+      desc: '販售日常農產，周圍住宅越多收益越高。'
+    },
+    bakery: {
+      id: 'bakery', name: '石窯麵包坊', cat: 'comm', w: 2, h: 2,
+      cost: { gold: 135, wood: 10, stone: 6 }, unlockLv: 2,
+      jobs: 3, prod: { gold: 28, food: -3 }, happyBonus: 3, auraRadius: 3,
+      desc: '烘烤香氣四溢的麵包！鄰近農田或風車收益 +35%。'
+    },
+    tavern: {
+      id: 'tavern', name: '旅人酒館', cat: 'comm', w: 2, h: 2,
+      cost: { gold: 210, wood: 16, stone: 12 }, unlockLv: 3,
+      jobs: 4, prod: { gold: 42, food: -4 }, happyBonus: 7, auraRadius: 4,
+      desc: '夜晚亮起溫暖燈火，大幅提升鄰近住宅幸福度與收益。'
+    },
+    well: {
+      id: 'well', name: '石造水井', cat: 'pub', w: 1, h: 1,
+      cost: { gold: 40, stone: 5 }, unlockLv: 1,
+      prod: {}, happyBonus: 2, auraRadius: 3,
+      desc: '清涼甘甜的井水，半徑 3 格內住宅魅力與稅收 +12%。'
+    },
+    park: {
+      id: 'park', name: '噴泉公園', cat: 'pub', w: 2, h: 2,
+      cost: { gold: 120, stone: 10 }, unlockLv: 2,
+      prod: {}, happyBonus: 6, auraRadius: 4,
+      desc: '花壇與湧泉廣場，半徑 4 格內住宅稅收 +20%、大幅加幸福。'
+    },
+    belltower: {
+      id: 'belltower', name: '城鎮鐘樓', cat: 'pub', w: 2, h: 2,
+      cost: { gold: 420, wood: 26, stone: 28 }, unlockLv: 4,
+      prod: { gold: 20 }, happyBonus: 12, auraRadius: 7,
+      desc: '田園小鎮的榮耀地標！全鎮幸福度 +12，開啟傳說樂土評級。'
+    }
+  };
+
+  const TOWN_LEVELS = [
+    { lv: 1, title: '開拓村落', pop: 0,  happy: 0,  bell: false },
+    { lv: 2, title: '田園小鎮', pop: 12, happy: 60, bell: false },
+    { lv: 3, title: '繁華集鎮', pop: 26, happy: 68, bell: false },
+    { lv: 4, title: '豐饒名鎮', pop: 44, happy: 74, bell: false },
+    { lv: 5, title: '傳說樂土', pop: 65, happy: 80, bell: true  }
+  ];
+
+  const CITIZEN_NAMES = [
+    '阿明', '小花', '莉莉', '托比', '梅琳', '阿福', '艾瑪', '巴特',
+    '蘇菲', '魯克', '小米', '羅賓', '安娜', '大衛', '可可', '里歐',
+    '妮娜', '傑克', '露西', '奧利', '貝拉', '雨果', '佩佩', '山姆'
+  ];
+
+  const QUESTS = [
+    {
+      id: 'q_road', title: '鋪設鄉間大道', desc: '建造至少 12 格道路或木橋，方便居民通行。',
+      progress: (g) => [g.countRoads(), 12],
+      reward: { gold: 60, wood: 10 }
+    },
+    {
+      id: 'q_farm_lumber', title: '自給自足的起點', desc: '擁有至少 3 塊小麥農田與 1 座伐木場。',
+      progress: (g) => [Math.min(g.countB('farm'), 3) + Math.min(g.countB('lumber'), 1), 4],
+      reward: { gold: 80, wood: 15, food: 15 }
+    },
+    {
+      id: 'q_combo', title: '田園相性之美', desc: '建造 1 座風車磨坊，讓農田獲得豐收加成。',
+      progress: (g) => [g.countB('windmill'), 1],
+      reward: { gold: 120, stone: 12 }
+    },
+    {
+      id: 'q_lv2', title: '晉升田園小鎮', desc: '人口達 12 人且幸福度 ≥ 60%，升級至 Lv.2。',
+      progress: (g) => [g.townLv >= 2 ? 1 : 0, 1],
+      reward: { gold: 160, wood: 18, stone: 14 }
+    },
+    {
+      id: 'q_bakery', title: '麥香飄滿街', desc: '建造 1 間石窯麵包坊與 1 座噴泉公園。',
+      progress: (g) => [Math.min(g.countB('bakery'), 1) + Math.min(g.countB('park'), 1), 2],
+      reward: { gold: 220, wood: 20 }
+    },
+    {
+      id: 'q_lv4', title: '邁向豐饒名鎮', desc: '城鎮等級達到 Lv.4，解鎖終極地標鐘樓。',
+      progress: (g) => [Math.min(g.townLv, 4), 4],
+      reward: { gold: 350, stone: 25 }
+    },
+    {
+      id: 'q_bell', title: '鐘聲響徹山谷', desc: '興建「城鎮鐘樓」，打造傳說中的像素樂土。',
+      progress: (g) => [g.countB('belltower'), 1],
+      reward: { gold: 500, wood: 30, stone: 30 }
+    }
+  ];
+
+  const RANDOM_EVENTS = [
+    {
+      title: '🐴 旅行商隊來訪',
+      desc: '一支滿載香料與建材的商隊途經小鎮廣場，隊長笑著詢問是否願意交易。',
+      choices: [
+        { label: '以 20 木材換取 130 金幣', can: g => g.res.wood >= 20, run: g => { g.res.wood -= 20; g.res.gold += 130; return '成交！商隊留下滿滿金幣離開了。'; } },
+        { label: '花費 80 金幣採購 18 石材', can: g => g.res.gold >= 80, run: g => { g.res.gold -= 80; g.res.stone += 18; return '運來了一批精選建築石材！'; } },
+        { label: '熱情款待茶水（免費）', can: () => true, run: g => { g.eventHappyBoost = Math.min(18, g.eventHappyBoost + 4); return '商隊盛讚小鎮好客，居民倍感自豪（幸福度提升）！'; } }
+      ]
+    },
+    {
+      title: '🌾 豐收慶典提議',
+      desc: '鎮民們提議在廣場舉辦一場熱鬧的田園豐收祭，烤麵包、拉手風琴一起慶祝！',
+      choices: [
+        { label: '撥款 90 金幣盛大舉辦', can: g => g.res.gold >= 90, run: g => { g.res.gold -= 90; g.eventHappyBoost = Math.min(20, g.eventHappyBoost + 10); g.res.food += 20; return '全鎮載歌載舞，幸福度大幅上升，鄰村也送來糧食賀禮！'; } },
+        { label: '溫馨小型茶會（免費）', can: () => true, run: g => { g.eventHappyBoost = Math.min(20, g.eventHappyBoost + 3); return '大家聚在一起分享點心，氣氛輕鬆愉快。'; } }
+      ]
+    },
+    {
+      title: '🌧 突如其來的山谷陣雨',
+      desc: '烏雲籠罩河谷，看來會下一場傾盆大雨。農夫擔心剛收割的麥堆受潮。',
+      choices: [
+        { label: '用 10 木材搭棚護糧', can: g => g.res.wood >= 10, run: g => { g.res.wood -= 10; g.res.food += 18; g.weather = 'rain'; g.weatherTimer = 24; return '棚架保住了所有收成，雨後農田還更肥沃了！'; } },
+        { label: '讓大自然自行調節', can: () => true, run: g => { g.res.food = Math.max(0, g.res.food - 12); g.weather = 'rain'; g.weatherTimer = 24; return '些許麥穗受潮損失了 12 糧食，但河水變得清澈充沛。'; } }
+      ]
+    },
+    {
+      title: '🎻 流浪吟遊詩人',
+      desc: '一位揹著魯特琴的詩人走進小鎮，想在酒館與街頭演唱關於田園冒險的歌謠。',
+      choices: [
+        { label: '贈送 45 金幣請他多留幾日', can: g => g.res.gold >= 45, run: g => { g.res.gold -= 45; g.eventHappyBoost = Math.min(20, g.eventHappyBoost + 8); return '悠揚歌聲吸引旅人駐足，小鎮幸福度明顯提升！'; } },
+        { label: '送他 12 糧食作為路費', can: g => g.res.food >= 12, run: g => { g.res.food -= 12; g.res.gold += 75; return '詩人感動地把沿途畫的藏寶圖送給了鎮長（獲得 75 金幣）！'; } }
+      ]
+    },
+    {
+      title: '🪵 鄰村工匠交流',
+      desc: '遠方的木工與石匠行會聽說這裡正蓬勃發展，主動提出技術指導。',
+      choices: [
+        { label: '請教伐木與加工技巧', can: () => true, run: g => { g.res.wood += 22; return '工匠分享了省料工法，倉庫多了 22 木材！'; } },
+        { label: '請教採石與砌磚工法', can: () => true, run: g => { g.res.stone += 16; return '石匠協助修整採石具，獲得 16 石材！'; } }
+      ]
+    }
+  ];
+
+  /* =========================================================================
+     2. WEB AUDIO 8-BIT SYNTHESIZER
+     ========================================================================= */
+  class SoundFX {
+    constructor() {
+      this.ctx = null;
+      this.sfxOn = true;
+      this.bgmOn = false;
+      this.bgmTimer = null;
+      this.bgmStep = 0;
+    }
+
+    ensure() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    }
+
+    tone(freq, dur, type = 'triangle', vol = 0.08, delay = 0, slideTo = null) {
+      if (!this.sfxOn) return;
+      const ctx = this.ensure();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    playClick() { this.tone(520, 0.05, 'triangle', 0.06); }
+    playRoad()  { this.tone(240, 0.05, 'square', 0.04, 0, 180); }
+    playError() { this.tone(180, 0.12, 'sawtooth', 0.06, 0, 120); }
+    playBuild() {
+      this.tone(220, 0.08, 'triangle', 0.1, 0, 140);
+      this.tone(392, 0.09, 'triangle', 0.07, 0.05);
+      this.tone(523.25, 0.13, 'triangle', 0.08, 0.11);
+    }
+    playDemolish() {
+      this.tone(260, 0.08, 'sawtooth', 0.07, 0, 90);
+      this.tone(150, 0.12, 'square', 0.05, 0.05, 70);
+    }
+    playCoin() {
+      this.tone(880, 0.07, 'sine', 0.05);
+      this.tone(1318.5, 0.12, 'sine', 0.05, 0.06);
+    }
+    playLevelUp() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, i) => this.tone(n, 0.18, 'triangle', 0.09, i * 0.09));
+    }
+    playEvent() {
+      this.tone(440, 0.1, 'triangle', 0.07, 0);
+      this.tone(554.37, 0.12, 'triangle', 0.07, 0.09);
+      this.tone(659.25, 0.18, 'triangle', 0.07, 0.18);
+    }
+
+    toggleBgm() {
+      this.bgmOn = !this.bgmOn;
+      if (this.bgmOn) {
+        this.ensure();
+        this.startBgmLoop();
+      } else if (this.bgmTimer) {
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      return this.bgmOn;
+    }
+
+    startBgmLoop() {
+      if (this.bgmTimer) clearInterval(this.bgmTimer);
+      // Gentle pastoral pentatonic melody (C major)
+      const melody = [
+        523.25, 659.25, 587.33, 440, 392, 440, 523.25, 0,
+        659.25, 783.99, 659.25, 587.33, 523.25, 0, 440, 392,
+        440, 523.25, 659.25, 587.33, 523.25, 440, 392, 0,
+        392, 440, 523.25, 587.33, 523.25, 0, 0, 0
+      ];
+      const bass = [
+        261.63, 0, 196, 0, 220, 0, 196, 0,
+        261.63, 0, 293.66, 0, 261.63, 0, 196, 0,
+        174.61, 0, 220, 0, 196, 0, 246.94, 0,
+        261.63, 0, 196, 0, 261.63, 0, 0, 0
+      ];
+      this.bgmTimer = setInterval(() => {
+        if (!this.bgmOn || !this.ctx || this.ctx.state !== 'running') return;
+        const m = melody[this.bgmStep % melody.length];
+        const b = bass[this.bgmStep % bass.length];
+        const now = this.ctx.currentTime;
+        const playNote = (f, dur, type, vol) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(vol, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.03);
+        };
+        if (m > 0) playNote(m, 0.34, 'triangle', 0.035);
+        if (b > 0) playNote(b, 0.42, 'sine', 0.028);
+        this.bgmStep++;
+      }, 380);
+    }
+  }
+
+  /* =========================================================================
+     3. PROCEDURAL PIXEL-ART SPRITE GENERATOR
+     ========================================================================= */
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    return [c, ctx];
+  }
+
+  function px(ctx, x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  /* Codixel-inspired Pixel Craft Utilities (Hue-Shifted Ramps & Selective Outlines) */
+  function hslToRgb(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) [r, g, b] = [c, x, 0];
+    else if (h < 120) [r, g, b] = [x, c, 0];
+    else if (h < 180) [r, g, b] = [0, c, x];
+    else if (h < 240) [r, g, b] = [0, x, c];
+    else if (h < 300) [r, g, b] = [x, 0, c];
+    else [r, g, b] = [c, 0, x];
+    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  }
+
+  function hueRamp(n, { hue = 110, shift = 48, sat = 0.48, satDrop = 0.28, light = [0.18, 0.66] } = {}) {
+    const toward = (h, target, amt) => {
+      const d = ((target - h + 540) % 360) - 180;
+      return h + Math.sign(d) * Math.min(Math.abs(d), amt);
+    };
+    const [l0, l1] = light;
+    return Array.from({ length: n }, (_, i) => {
+      const t = n > 1 ? i / (n - 1) : 0.5;
+      const e = Math.abs(2 * t - 1);
+      const h = toward(hue, t < 0.5 ? 240 : 60, shift * e);
+      const [r, g, b] = hslToRgb(h, sat * (1 - satDrop * e), l0 + (l1 - l0) * t);
+      return `rgb(${r},${g},${b})`;
+    });
+  }
+
+  function applySelout(canvas, litRgba = [96, 68, 54, 255], shadeRgba = [38, 24, 30, 255]) {
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.getImageData(0, 0, w, h);
+    const src = new Uint8ClampedArray(img.data);
+    const dst = img.data;
+    const isSolid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && src[(y * w + x) * 4 + 3] >= 200;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        if (src[idx + 3] >= 200) continue;
+        // Light from top-left (-1, -1): pixels to top-left of solid get lit outline; bottom-right get shade outline
+        const away = isSolid(x + 1, y) || isSolid(x, y + 1);
+        const toward = isSolid(x - 1, y) || isSolid(x, y - 1);
+        if (away || toward) {
+          const col = (away && !toward) ? litRgba : shadeRgba;
+          dst[idx] = col[0];
+          dst[idx + 1] = col[1];
+          dst[idx + 2] = col[2];
+          dst[idx + 3] = col[3];
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  class SpriteAtlas {
+    constructor() {
+      this.seasonIdx = -1;
+      this.terrain = {};
+      this.roads = {};
+      this.buildings = {};
+      this.nightLights = {};
+      this.icons = {};
+      this.buildSeason(0);
+      this.buildStaticBuildings();
+      this.buildHudIcons();
+    }
+
+    buildSeason(seasonIdx) {
+      if (this.seasonIdx === seasonIdx) return;
+      this.seasonIdx = seasonIdx;
+      const pal = SEASONS[seasonIdx];
+
+      // Hue-shifted foliage ramp (Codixel style: cool dark shadows, warm sunlit highlights)
+      const leafHue = seasonIdx === 0 ? 108 : seasonIdx === 1 ? 118 : seasonIdx === 2 ? 26 : 165;
+      const leafSat = seasonIdx === 3 ? 0.24 : 0.48;
+      const leafRamp = hueRamp(5, { hue: leafHue, shift: 44, sat: leafSat, light: [0.18, 0.64] });
+      const barkRamp = hueRamp(3, { hue: 28, shift: 24, sat: 0.42, light: [0.18, 0.42] });
+
+      // 4 Grass variants (structured pastoral clusters instead of noisy speckles)
+      this.terrain.grass = pal.grass.map((base, v) => {
+        const [c, ctx] = makeCanvas(TILE, TILE);
+        px(ctx, 0, 0, TILE, TILE, base);
+        // Soft clustered grass patches (2-tone band)
+        const patchCol = pal.grass[(v + 1) % pal.grass.length];
+        px(ctx, (v * 5 + 2) % 16, (v * 7 + 3) % 16, 6, 3, patchCol);
+        px(ctx, (v * 9 + 11) % 17, (v * 3 + 14) % 17, 5, 2, patchCol);
+
+        if (v === 1 && !pal.snow) {
+          // Tiny buttercup & blossom cluster
+          px(ctx, 5, 9, 1, 2, '#3d702a');
+          px(ctx, 4, 7, 3, 2, '#fae982');
+          px(ctx, 5, 7, 1, 1, '#fff9d6');
+          px(ctx, 16, 16, 1, 2, '#3d702a');
+          px(ctx, 15, 14, 3, 2, pal.blossom || '#ffffff');
+        } else if (v === 2) {
+          // Clean 3-blade grass tuft or snow drift
+          const tc = pal.snow ? '#f2f9fc' : leafRamp[1];
+          const hi = pal.snow ? '#ffffff' : leafRamp[3];
+          px(ctx, 9, 12, 1, 3, tc);
+          px(ctx, 11, 11, 1, 4, tc);
+          px(ctx, 11, 11, 1, 1, hi);
+          px(ctx, 13, 13, 1, 2, tc);
+        } else if (v === 3 && !pal.snow) {
+          px(ctx, 16, 6, 3, 2, '#f0a6ca');
+          px(ctx, 17, 6, 1, 1, '#ffe6f2');
+          px(ctx, 4, 17, 2, 1, leafRamp[1]);
+        }
+        return c;
+      });
+
+      // Fertile meadow
+      this.terrain.fertile = pal.fertile.map((base, v) => {
+        const [c, ctx] = makeCanvas(TILE, TILE);
+        px(ctx, 0, 0, TILE, TILE, base);
+        const lush = pal.snow ? '#cfe0e8' : leafRamp[1];
+        px(ctx, 3 + v * 3, 4, 7, 3, lush);
+        px(ctx, 12 - v * 2, 14, 8, 3, lush);
+        if (!pal.snow) {
+          px(ctx, 5, 6, 2, 2, '#a3e374');
+          px(ctx, 15, 15, 2, 2, '#a3e374');
+        }
+        return c;
+      });
+
+      // Water (3 slow shimmering frames using hue-shifted water palette)
+      const waterRamp = hueRamp(4, { hue: 204, shift: 26, sat: 0.52, light: [0.36, 0.74] });
+      this.terrain.water = [0, 1, 2].map(f => {
+        const [c, ctx] = makeCanvas(TILE, TILE);
+        px(ctx, 0, 0, TILE, TILE, waterRamp[1]);
+        // Gentle depth waves
+        px(ctx, 0, (f * 4) % 24, TILE, 2, waterRamp[0]);
+        for (let row = 0; row < 3; row++) {
+          const rx = ((row * 8 + f * 3) % 17) + 2;
+          const ry = 4 + row * 7;
+          px(ctx, rx, ry, 5, 1, waterRamp[2]);
+          if ((row + f) % 2 === 0) px(ctx, rx + 1, ry, 2, 1, waterRamp[3]);
+        }
+        return c;
+      });
+
+      // Upgraded Trees (2 species x 2 gentle leaf-flicker frames, Codixel clustered crowns + selout)
+      this.terrain.trees = [0, 1].map(variant => [0, 1].map(frame => {
+        const [c, ctx] = makeCanvas(TILE, 32);
+        // Trunk & roots
+        px(ctx, 10, 19, 4, 9, barkRamp[0]);
+        px(ctx, 10, 19, 2, 8, barkRamp[1]);
+        px(ctx, 10, 20, 1, 5, barkRamp[2]);
+        px(ctx, 9, 27, 6, 1, barkRamp[0]);
+
+        const drawClump = (cx, cy, rx, ry, col) => {
+          for (let dy = -ry; dy <= ry; dy++) {
+            for (let dx = -rx; dx <= rx; dx++) {
+              if ((dx * dx) / (rx * rx + 0.4) + (dy * dy) / (ry * ry + 0.4) <= 1) {
+                px(ctx, cx + dx, cy + dy, 1, 1, col);
+              }
+            }
+          }
+        };
+
+        if (variant === 0) {
+          // Layered Oak Crown (cool shadow under-clusters -> mid clusters -> warm sunlit upper-left clusters)
+          drawClump(12, 16, 7, 5, leafRamp[0]);
+          drawClump(8, 13, 5, 4, leafRamp[1]);
+          drawClump(15, 14, 5, 4, leafRamp[1]);
+          drawClump(12, 11, 6, 5, leafRamp[2]);
+          drawClump(9, 9, 4, 3, leafRamp[3]);
+          drawClump(14, 10, 3, 2, leafRamp[3]);
+          px(ctx, 8 + frame, 7, 3, 2, leafRamp[4]);
+          px(ctx, 13, 8 + frame, 2, 1, leafRamp[4]);
+          if (pal.blossom) {
+            px(ctx, 7, 11, 2, 2, pal.blossom);
+            px(ctx, 14, 12, 2, 2, pal.blossom);
+            px(ctx, 11, 7, 2, 2, '#ffe0eb');
+          } else if (pal.snow) {
+            drawClump(11, 8, 5, 2, '#eef8fc');
+            px(ctx, 9, 7, 4, 1, '#ffffff');
+          }
+        } else {
+          // Layered Conifer Pine with stepped boughs
+          const tiers = [[12, 18, 7, 3], [12, 13, 6, 3], [12, 8, 4, 3], [12, 4, 2, 2]];
+          tiers.forEach(([tx, ty, rx, ry], ti) => {
+            drawClump(tx, ty + 1, rx, ry, leafRamp[0]);
+            drawClump(tx, ty, rx - 1, ry, leafRamp[Math.min(3, ti + 1)]);
+            px(ctx, tx - Math.max(1, rx - 3), ty - 1, Math.max(2, rx - 1), 1, pal.snow ? '#f0faff' : leafRamp[Math.min(4, ti + 2)]);
+          });
+          if (frame === 1) px(ctx, 6, 17, 1, 1, leafRamp[2]);
+        }
+
+        // Selective outline (warm green-brown lit edge, cool deep shadow edge)
+        applySelout(c, [58, 74, 48, 255], [26, 22, 34, 255]);
+
+        // Soft oval ground shadow placed underneath after selout
+        const [out, octx] = makeCanvas(TILE, 32);
+        octx.fillStyle = 'rgba(20, 18, 26, 0.30)';
+        octx.fillRect(5, 26, 14, 3);
+        octx.fillRect(7, 25, 10, 5);
+        octx.drawImage(c, 0, 0);
+        return out;
+      }));
+
+      // Relief-shaded Stone Vein Rock (Codixel directional height lighting + moss/snow cap + selout)
+      const rockRamp = hueRamp(5, { hue: 215, shift: 18, sat: 0.14, light: [0.24, 0.74] });
+      const [rc, rctx] = makeCanvas(TILE, TILE);
+      const drawBoulder = (cx, cy, rx, ry) => {
+        for (let dy = -ry; dy <= ry; dy++) {
+          for (let dx = -rx; dx <= rx; dx++) {
+            const d2 = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+            if (d2 > 1) continue;
+            const nx = dx / rx, ny = dy / ry;
+            // Directional light from top-left (-0.7, -0.7)
+            const lit = (-nx * 0.65 - ny * 0.75 + 0.5) * 0.55 + (1 - d2) * 0.35;
+            const step = Math.max(0, Math.min(4, Math.floor(lit * 5)));
+            px(rctx, cx + dx, cy + dy, 1, 1, rockRamp[step]);
+          }
+        }
+      };
+      drawBoulder(11, 13, 7, 6);
+      drawBoulder(16, 15, 5, 4);
+      // Crisp fissure crack
+      px(rctx, 11, 11, 1, 4, rockRamp[0]);
+      px(rctx, 12, 14, 2, 1, rockRamp[0]);
+      // Moss or snow on upward-facing top-left surface
+      px(rctx, 7, 8, 4, 2, pal.snow ? '#eef8fc' : leafRamp[2]);
+      px(rctx, 8, 8, 2, 1, pal.snow ? '#ffffff' : leafRamp[3]);
+      applySelout(rc, [92, 96, 106, 255], [34, 30, 42, 255]);
+
+      const [rOut, rOutCtx] = makeCanvas(TILE, TILE);
+      rOutCtx.fillStyle = 'rgba(20, 18, 28, 0.28)';
+      rOutCtx.fillRect(3, 17, 18, 4);
+      rOutCtx.drawImage(rc, 0, 0);
+      this.terrain.rock = rOut;
+
+      // Snow cap overlay helper for winter buildings
+      this.isWinter = pal.snow;
+    }
+
+    buildRoadSprites() {
+      // 16 bitmask variants (N=1, E=2, S=4, W=8) for dirt & stone roads + 2 bridge orientations
+      const makeRoadSet = (mainCol, edgeCol, speckCol, stoneMode) => {
+        const set = [];
+        for (let m = 0; m < 16; m++) {
+          const [c, ctx] = makeCanvas(TILE, TILE);
+          const N = m & 1, E = m & 2, S = m & 4, W = m & 8;
+          // Center pad
+          px(ctx, 6, 6, 12, 12, edgeCol);
+          px(ctx, 7, 7, 10, 10, mainCol);
+          if (N) { px(ctx, 6, 0, 12, 8, edgeCol); px(ctx, 7, 0, 10, 8, mainCol); }
+          if (S) { px(ctx, 6, 16, 12, 8, edgeCol); px(ctx, 7, 16, 10, 8, mainCol); }
+          if (W) { px(ctx, 0, 6, 8, 12, edgeCol); px(ctx, 0, 7, 8, 10, mainCol); }
+          if (E) { px(ctx, 16, 6, 8, 12, edgeCol); px(ctx, 16, 7, 8, 10, mainCol); }
+          // Re-fill inner center clean
+          px(ctx, 7, 7, 10, 10, mainCol);
+          if (stoneMode) {
+            // cobblestone grid pattern
+            for (let y = 1; y < TILE; y += 4) {
+              for (let x = 1; x < TILE; x += 5) {
+                const off = (y % 8 === 1) ? 0 : 2;
+                const cx = x + off;
+                const inCenter = cx >= 7 && cx <= 15 && y >= 7 && y <= 15;
+                const inN = N && cx >= 7 && cx <= 15 && y < 8;
+                const inS = S && cx >= 7 && cx <= 15 && y > 14;
+                const inW = W && y >= 7 && y <= 15 && cx < 8;
+                const inE = E && y >= 7 && y <= 15 && cx > 14;
+                if (inCenter || inN || inS || inW || inE) {
+                  px(ctx, cx, y, 3, 2, speckCol);
+                }
+              }
+            }
+          } else {
+            px(ctx, 9, 9, 2, 1, speckCol);
+            px(ctx, 13, 13, 2, 1, speckCol);
+            if (N) px(ctx, 11, 3, 2, 1, speckCol);
+            if (S) px(ctx, 10, 19, 2, 1, speckCol);
+            if (W) px(ctx, 3, 11, 2, 1, speckCol);
+            if (E) px(ctx, 19, 10, 2, 1, speckCol);
+          }
+          set.push(c);
+        }
+        return set;
+      };
+
+      this.roads[ROAD.DIRT] = makeRoadSet('#c79f6b', '#8f6b3e', '#deb985', false);
+      this.roads[ROAD.STONE] = makeRoadSet('#a8a7a0', '#696863', '#cbc9c0', true);
+
+      // Bridges (horizontal & vertical)
+      const makeBridge = (vertical) => {
+        const [c, ctx] = makeCanvas(TILE, TILE);
+        if (vertical) {
+          px(ctx, 4, 0, 16, TILE, '#57361c');
+          px(ctx, 6, 0, 12, TILE, '#9c6b3e');
+          for (let y = 1; y < TILE; y += 4) {
+            px(ctx, 6, y, 12, 1, '#734b28');
+            px(ctx, 7, y + 1, 10, 1, '#b5804e');
+          }
+          px(ctx, 4, 0, 2, TILE, '#754b27');
+          px(ctx, 18, 0, 2, TILE, '#754b27');
+          px(ctx, 4, 3, 2, 3, '#3b2310');
+          px(ctx, 18, 3, 2, 3, '#3b2310');
+          px(ctx, 4, 17, 2, 3, '#3b2310');
+          px(ctx, 18, 17, 2, 3, '#3b2310');
+        } else {
+          px(ctx, 0, 4, TILE, 16, '#57361c');
+          px(ctx, 0, 6, TILE, 12, '#9c6b3e');
+          for (let x = 1; x < TILE; x += 4) {
+            px(ctx, x, 6, 1, 12, '#734b28');
+            px(ctx, x + 1, 7, 1, 10, '#b5804e');
+          }
+          px(ctx, 0, 4, TILE, 2, '#754b27');
+          px(ctx, 0, 18, TILE, 2, '#754b27');
+          px(ctx, 3, 4, 3, 2, '#3b2310');
+          px(ctx, 3, 18, 3, 2, '#3b2310');
+          px(ctx, 17, 4, 3, 2, '#3b2310');
+          px(ctx, 17, 18, 3, 2, '#3b2310');
+        }
+        return c;
+      };
+      this.roads.bridgeH = makeBridge(false);
+      this.roads.bridgeV = makeBridge(true);
+    }
+
+    buildStaticBuildings() {
+      this.buildRoadSprites();
+
+      // Helper for adding crisp building canvases with Codixel selective outlines (extra headroom for 2.5D roofs)
+      const reg = (id, wTiles, hTiles, extraTop, drawFn) => {
+        const cw = wTiles * TILE;
+        const ch = hTiles * TILE + extraTop;
+        const [c, ctx] = makeCanvas(cw, ch);
+        const [nc, nctx] = makeCanvas(cw, ch); // night glow windows
+        drawFn(ctx, nctx, cw, ch, extraTop);
+        if (id !== 'park') {
+          applySelout(c, [104, 72, 56, 255], [40, 24, 32, 255]);
+        }
+        this.buildings[id] = { canvas: c, extraTop };
+        this.nightLights[id] = { canvas: nc, extraTop };
+      };
+
+      // 1. Cottage (1x1)
+      reg('cottage', 1, 1, 8, (ctx, nctx, w, h, top) => {
+        px(ctx, 2, top + 18, 20, 5, 'rgba(0,0,0,0.28)');
+        // Walls
+        px(ctx, 3, top + 9, 18, 12, '#3a2618');
+        px(ctx, 4, top + 10, 16, 10, '#ecdab9');
+        px(ctx, 4, top + 10, 2, 10, '#785032');
+        px(ctx, 18, top + 10, 2, 10, '#785032');
+        // Door & Window
+        px(ctx, 6, top + 14, 4, 6, '#6e4526');
+        px(ctx, 9, top + 17, 1, 1, '#f0c048');
+        px(ctx, 13, top + 13, 4, 4, '#3d5870');
+        px(ctx, 14, top + 14, 2, 2, '#7cb2d4');
+        px(nctx, 13, top + 13, 4, 4, '#ffd966');
+        // Roof (warm terracotta/thatch)
+        px(ctx, 1, top + 6, 22, 5, '#8a3524');
+        px(ctx, 2, top + 4, 20, 5, '#b84b35');
+        px(ctx, 4, top + 2, 16, 4, '#cf6146');
+        px(ctx, 7, top + 1, 10, 2, '#df795b');
+        // Chimney
+        px(ctx, 15, top - 1, 4, 5, '#786e68');
+        px(ctx, 14, top - 2, 6, 2, '#5c544f');
+      });
+
+      // 2. Brick Manor (2x2)
+      reg('manor', 2, 2, 14, (ctx, nctx, w, h, top) => {
+        px(ctx, 3, top + 39, 42, 7, 'rgba(0,0,0,0.28)');
+        // Garden base & hedge
+        px(ctx, 2, top + 34, 44, 10, '#5a8f41');
+        px(ctx, 19, top + 36, 10, 9, '#b5a995'); // front walk
+        px(ctx, 4, top + 38, 12, 4, '#386e2c');
+        px(ctx, 32, top + 38, 12, 4, '#386e2c');
+        px(ctx, 6, top + 39, 2, 2, '#f2798f');
+        px(ctx, 38, top + 39, 2, 2, '#f7d368');
+        // Main 2-story brick house
+        px(ctx, 5, top + 12, 38, 25, '#3b1e16');
+        px(ctx, 6, top + 13, 36, 23, '#a84f3b');
+        // Brick stripe detail
+        for (let y = top + 15; y < top + 35; y += 4) {
+          px(ctx, 6, y, 36, 1, '#94412f');
+        }
+        // Timber corner trim & balcony
+        px(ctx, 6, top + 23, 36, 2, '#e3d2b1');
+        px(ctx, 19, top + 26, 10, 10, '#5c381f');
+        px(ctx, 20, top + 27, 8, 9, '#7a4d2c');
+        // Windows (upper & lower)
+        const wins = [[9,16],[18,16],[27,16],[34,16],[9,27],[34,27]];
+        wins.forEach(([wx, wy]) => {
+          px(ctx, wx, top + wy, 5, 5, '#364d63');
+          px(ctx, wx + 1, top + wy + 1, 3, 3, '#88c1e0');
+          px(nctx, wx, top + wy, 5, 5, '#ffe073');
+        });
+        // Slate Gabled Roof
+        px(ctx, 2, top + 8, 44, 6, '#3b4a5e');
+        px(ctx, 5, top + 4, 38, 6, '#4d6078');
+        px(ctx, 9, top + 1, 30, 5, '#627894');
+        px(ctx, 16, top - 1, 16, 3, '#7890ad');
+        // Chimney
+        px(ctx, 34, top - 4, 6, 8, '#7a3b2e');
+        px(ctx, 33, top - 5, 8, 2, '#59291f');
+      });
+
+      // 3. Wheat Farm (3 growth stages)
+      this.farmStages = [0, 1, 2].map(stage => {
+        const [c, ctx] = makeCanvas(TILE, TILE);
+        px(ctx, 1, 1, 22, 22, '#69472a');
+        px(ctx, 2, 2, 20, 20, '#825a37');
+        for (let y = 4; y < 21; y += 4) {
+          px(ctx, 3, y, 18, 2, '#5e3f24');
+          if (stage === 0) {
+            for (let x = 4; x < 20; x += 4) px(ctx, x, y - 1, 2, 2, '#73b848');
+          } else if (stage === 1) {
+            for (let x = 3; x < 20; x += 3) {
+              px(ctx, x, y - 2, 2, 3, '#69ab3f');
+              px(ctx, x, y - 3, 1, 1, '#9ad65c');
+            }
+          } else {
+            for (let x = 3; x < 20; x += 3) {
+              px(ctx, x, y - 3, 2, 4, '#d9a432');
+              px(ctx, x, y - 4, 2, 2, '#f7d565');
+            }
+          }
+        }
+        // Wooden corner posts
+        px(ctx, 1, 1, 2, 3, '#9c6e42');
+        px(ctx, 21, 1, 2, 3, '#9c6e42');
+        px(ctx, 1, 20, 2, 3, '#9c6e42');
+        px(ctx, 21, 20, 2, 3, '#9c6e42');
+        return c;
+      });
+      this.buildings.farm = { canvas: this.farmStages[2], extraTop: 0 };
+      this.nightLights.farm = { canvas: makeCanvas(TILE, TILE)[0], extraTop: 0 };
+
+      // 4. Lumber Mill (2x2)
+      reg('lumber', 2, 2, 10, (ctx, nctx, w, h, top) => {
+        px(ctx, 2, top + 38, 44, 7, 'rgba(0,0,0,0.26)');
+        px(ctx, 2, top + 28, 44, 16, '#876642'); // sawdust yard
+        // Timber shed
+        px(ctx, 4, top + 10, 24, 22, '#3d2514');
+        px(ctx, 5, top + 11, 22, 20, '#8c5d37');
+        for (let y = top + 13; y < top + 30; y += 3) px(ctx, 5, y, 22, 1, '#754b2a');
+        px(ctx, 11, top + 21, 8, 10, '#2e1b0f');
+        px(ctx, 19, top + 15, 5, 4, '#475c6e');
+        px(nctx, 19, top + 15, 5, 4, '#ffd966');
+        // Slanted roof
+        px(ctx, 2, top + 6, 28, 6, '#5c3c22');
+        px(ctx, 4, top + 3, 24, 5, '#78502f');
+        px(ctx, 7, top + 1, 18, 3, '#94653f');
+        // Stacked logs on right
+        for (let row = 0; row < 3; row++) {
+          for (let col = 0; col < 3 - row; col++) {
+            const lx = 30 + col * 5 + row * 2;
+            const ly = top + 32 - row * 4;
+            px(ctx, lx, ly, 5, 4, '#6b4222');
+            px(ctx, lx + 1, ly + 1, 3, 2, '#d4a672');
+          }
+        }
+        // Chopping stump & saw
+        px(ctx, 16, top + 36, 7, 5, '#6b4322');
+        px(ctx, 17, top + 35, 5, 2, '#d9b17e');
+        px(ctx, 21, top + 31, 2, 5, '#b8c4cc');
+      });
+
+      // 5. Quarry (2x2)
+      reg('quarry', 2, 2, 12, (ctx, nctx, w, h, top) => {
+        px(ctx, 2, top + 38, 44, 7, 'rgba(0,0,0,0.28)');
+        // Excavation pit
+        px(ctx, 3, top + 18, 42, 26, '#6e6a64');
+        px(ctx, 6, top + 22, 36, 18, '#52504c');
+        px(ctx, 10, top + 26, 28, 12, '#3d3c3a');
+        // Carved stone blocks
+        px(ctx, 5, top + 34, 10, 7, '#a5aab0');
+        px(ctx, 6, top + 34, 8, 2, '#ced3d9');
+        px(ctx, 31, top + 33, 11, 8, '#959ba3');
+        px(ctx, 32, top + 33, 9, 2, '#c0c6cf');
+        // Wooden crane derrick
+        px(ctx, 10, top + 4, 4, 24, '#734b28');
+        px(ctx, 10, top + 5, 22, 3, '#8f6036');
+        px(ctx, 28, top + 8, 1, 14, '#d9ccb2'); // rope
+        px(ctx, 25, top + 21, 7, 5, '#a8afb8'); // hoisted stone
+        // Tool hut
+        px(ctx, 31, top + 11, 13, 13, '#785032');
+        px(ctx, 29, top + 8, 17, 4, '#594230');
+        px(nctx, 35, top + 16, 4, 4, '#ffd966');
+      });
+
+      // 6. Fishery (1x1)
+      reg('fishery', 1, 1, 8, (ctx, nctx, w, h, top) => {
+        px(ctx, 2, top + 18, 20, 5, 'rgba(0,0,0,0.26)');
+        // Wooden deck
+        px(ctx, 1, top + 17, 22, 6, '#7a5230');
+        px(ctx, 2, top + 18, 20, 4, '#a67446');
+        // Shack
+        px(ctx, 4, top + 8, 15, 11, '#5d7c8f');
+        px(ctx, 5, top + 9, 13, 9, '#769cb3');
+        px(ctx, 6, top + 12, 4, 6, '#4f331d');
+        px(ctx, 12, top + 12, 4, 4, '#364d63');
+        px(nctx, 12, top + 12, 4, 4, '#ffe173');
+        // Roof
+        px(ctx, 2, top + 5, 19, 4, '#3a576e');
+        px(ctx, 4, top + 3, 15, 3, '#4e7391');
+        // Fishing rod & barrel
+        px(ctx, 19, top + 13, 3, 5, '#8c5a32');
+        px(ctx, 20, top + 4, 1, 10, '#c79a63');
+      });
+
+      // 7. Windmill (2x2, animated blades drawn dynamically in renderer!)
+      reg('windmill', 2, 2, 20, (ctx, nctx, w, h, top) => {
+        px(ctx, 8, top + 39, 32, 7, 'rgba(0,0,0,0.28)');
+        // Base lawn & wheat sacks
+        px(ctx, 4, top + 34, 40, 10, '#789c46');
+        px(ctx, 7, top + 34, 6, 5, '#d9c598');
+        px(ctx, 35, top + 35, 6, 5, '#d9c598');
+        // Stone tower body
+        px(ctx, 14, top + 12, 20, 30, '#4a433d');
+        px(ctx, 15, top + 13, 18, 28, '#e8dec8');
+        px(ctx, 16, top + 13, 4, 28, '#f5eee0');
+        px(ctx, 28, top + 13, 5, 28, '#cfc2a7');
+        // Door & windows
+        px(ctx, 21, top + 31, 6, 10, '#6e4526');
+        px(ctx, 22, top + 19, 4, 5, '#3b5369');
+        px(nctx, 22, top + 19, 4, 5, '#ffe073');
+        // Conical timber roof
+        px(ctx, 12, top + 8, 24, 6, '#7a3322');
+        px(ctx, 15, top + 4, 18, 5, '#a34832');
+        px(ctx, 19, top + 1, 10, 4, '#bf5b41');
+        px(ctx, 22, top - 2, 4, 3, '#d97659');
+      });
+
+      // 8. General Shop (1x1)
+      reg('shop', 1, 1, 8, (ctx, nctx, w, h, top) => {
+        px(ctx, 2, top + 18, 20, 5, 'rgba(0,0,0,0.28)');
+        px(ctx, 3, top + 8, 18, 13, '#422a1a');
+        px(ctx, 4, top + 9, 16, 11, '#f2e4c9');
+        // Striped awning
+        for (let x = 2; x < 22; x += 4) {
+          px(ctx, x, top + 11, 2, 4, '#cf4538');
+          px(ctx, x + 2, top + 11, 2, 4, '#fff8e8');
+        }
+        // Shop window & door
+        px(ctx, 5, top + 15, 6, 5, '#3d5870');
+        px(nctx, 5, top + 15, 6, 5, '#ffe173');
+        px(ctx, 14, top + 15, 4, 5, '#6e4526');
+        // Roof
+        px(ctx, 2, top + 4, 20, 5, '#4c7542');
+        px(ctx, 4, top + 2, 16, 3, '#679958');
+        // Crates
+        px(ctx, 3, top + 19, 4, 3, '#b88246');
+      });
+
+      // 9. Stone Oven Bakery (2x2)
+      reg('bakery', 2, 2, 12, (ctx, nctx, w, h, top) => {
+        px(ctx, 3, top + 39, 42, 7, 'rgba(0,0,0,0.28)');
+        // Cobble apron
+        px(ctx, 3, top + 34, 42, 10, '#b0a695');
+        // Main house
+        px(ctx, 5, top + 12, 28, 25, '#422818');
+        px(ctx, 6, top + 13, 26, 23, '#f5e7cb');
+        // Stone oven dome on right
+        px(ctx, 32, top + 18, 12, 19, '#7a756f');
+        px(ctx, 33, top + 16, 10, 19, '#9c968e');
+        px(ctx, 35, top + 28, 6, 7, '#2e150c');
+        px(ctx, 36, top + 30, 4, 4, '#ff8f33'); // glowing oven fire!
+        px(nctx, 35, top + 28, 6, 7, '#ff9d3b');
+        // Brick chimney
+        px(ctx, 36, top + 1, 5, 16, '#8f4735');
+        px(ctx, 35, top, 7, 2, '#693224');
+        // Warm awning & windows
+        for (let x = 5; x < 31; x += 4) {
+          px(ctx, x, top + 22, 2, 4, '#d98a2b');
+          px(ctx, x + 2, top + 22, 2, 4, '#fff7e0');
+        }
+        px(ctx, 8, top + 27, 9, 6, '#435b70');
+        px(nctx, 8, top + 27, 9, 6, '#ffe073');
+        px(ctx, 21, top + 27, 7, 9, '#6e4526');
+        // Bread sign
+        px(ctx, 14, top + 15, 8, 5, '#d4953b');
+        px(ctx, 15, top + 16, 6, 3, '#f5c767');
+        // Roof
+        px(ctx, 3, top + 7, 32, 6, '#b55c32');
+        px(ctx, 6, top + 3, 26, 5, '#d47442');
+        px(ctx, 10, top + 1, 18, 3, '#e8905a');
+      });
+
+      // 10. Traveler's Tavern (2x2)
+      reg('tavern', 2, 2, 14, (ctx, nctx, w, h, top) => {
+        px(ctx, 3, top + 39, 42, 7, 'rgba(0,0,0,0.3)');
+        px(ctx, 3, top + 34, 42, 10, '#8c765c');
+        // Tudor half-timber walls
+        px(ctx, 4, top + 12, 40, 25, '#2e1d12');
+        px(ctx, 5, top + 13, 38, 23, '#e6d3b3');
+        // Dark timber beams
+        px(ctx, 5, top + 23, 38, 2, '#5c3a21');
+        px(ctx, 15, top + 13, 2, 23, '#5c3a21');
+        px(ctx, 31, top + 13, 2, 23, '#5c3a21');
+        // Wide tavern door & glowing windows
+        px(ctx, 19, top + 26, 10, 10, '#593319');
+        px(ctx, 20, top + 27, 8, 9, '#7a4926');
+        const tw = [[7,16],[19,16],[35,16],[7,27],[35,27]];
+        tw.forEach(([wx, wy]) => {
+          px(ctx, wx, top + wy, 6, 5, '#59422a');
+          px(ctx, wx + 1, top + wy + 1, 4, 3, '#f0b84b');
+          px(nctx, wx, top + wy, 6, 5, '#ffcf54');
+        });
+        // Barrels & hanging sign
+        px(ctx, 6, top + 34, 5, 6, '#7a4926');
+        px(ctx, 12, top + 35, 5, 5, '#7a4926');
+        px(ctx, 36, top + 33, 6, 6, '#6e4526');
+        px(ctx, 28, top + 25, 4, 4, '#f0b83e');
+        px(nctx, 28, top + 25, 4, 4, '#ffe47a');
+        // Steep green-brown tavern roof
+        px(ctx, 2, top + 7, 44, 7, '#453021');
+        px(ctx, 5, top + 3, 38, 6, '#63432d');
+        px(ctx, 10, top, 28, 4, '#7d563a');
+        px(ctx, 34, top - 4, 5, 8, '#756f68');
+      });
+
+      // 11. Stone Well (1x1)
+      reg('well', 1, 1, 6, (ctx, nctx, w, h, top) => {
+        px(ctx, 4, top + 18, 16, 4, 'rgba(0,0,0,0.25)');
+        px(ctx, 5, top + 13, 14, 8, '#7a7e85');
+        px(ctx, 6, top + 12, 12, 3, '#a6acb5');
+        px(ctx, 7, top + 13, 10, 2, '#4389bd'); // water
+        // Roof posts & little shingled cover
+        px(ctx, 6, top + 6, 2, 7, '#6e4526');
+        px(ctx, 16, top + 6, 2, 7, '#6e4526');
+        px(ctx, 3, top + 3, 18, 4, '#8f4432');
+        px(ctx, 5, top + 1, 14, 3, '#b85c44');
+      });
+
+      // 12. Fountain Park (2x2, animated water drawn dynamically)
+      reg('park', 2, 2, 4, (ctx, nctx, w, h, top) => {
+        px(ctx, 1, top + 1, 46, 46, '#5f9645');
+        // Paved diamond plaza
+        px(ctx, 5, top + 5, 38, 38, '#d4cab4');
+        px(ctx, 7, top + 7, 34, 34, '#e3dac8');
+        // Corner flowerbeds
+        const beds = [[3,3],[37,3],[3,37],[37,37]];
+        beds.forEach(([bx, by]) => {
+          px(ctx, bx, top + by, 8, 8, '#3d732c');
+          px(ctx, bx + 1, top + by + 1, 2, 2, '#f57690');
+          px(ctx, bx + 5, top + by + 2, 2, 2, '#f7d559');
+          px(ctx, bx + 3, top + by + 5, 2, 2, '#89c4f4');
+        });
+        // Park benches
+        px(ctx, 19, top + 8, 10, 3, '#7a4b27');
+        px(ctx, 19, top + 37, 10, 3, '#7a4b27');
+        // Central stone fountain basin
+        px(ctx, 14, top + 15, 20, 18, '#7a7e85');
+        px(ctx, 15, top + 16, 18, 16, '#aeb5bd');
+        px(ctx, 17, top + 18, 14, 12, '#4b9bd1');
+        px(ctx, 21, top + 15, 6, 10, '#cfd5dc');
+        // Park lanterns
+        px(nctx, 9, top + 9, 3, 3, '#ffe073');
+        px(nctx, 36, top + 9, 3, 3, '#ffe073');
+        px(nctx, 9, top + 36, 3, 3, '#ffe073');
+        px(nctx, 36, top + 36, 3, 3, '#ffe073');
+      });
+
+      // 13. Town Bell Tower Landmark (2x2, tall majestic spire)
+      reg('belltower', 2, 2, 28, (ctx, nctx, w, h, top) => {
+        px(ctx, 4, top + 39, 40, 7, 'rgba(0,0,0,0.32)');
+        // Stone plaza base
+        px(ctx, 2, top + 32, 44, 14, '#a69e8e');
+        px(ctx, 4, top + 34, 40, 10, '#c9c1b0');
+        // Lower tower
+        px(ctx, 12, top + 12, 24, 28, '#544e47');
+        px(ctx, 13, top + 13, 22, 26, '#d9cfc0');
+        px(ctx, 14, top + 13, 4, 26, '#ede4d5');
+        px(ctx, 30, top + 13, 5, 26, '#bfb4a3');
+        // Arched entrance
+        px(ctx, 20, top + 29, 8, 10, '#4f311c');
+        px(ctx, 21, top + 28, 6, 2, '#4f311c');
+        // Clock face
+        px(ctx, 18, top + 15, 12, 11, '#3d352c');
+        px(ctx, 19, top + 16, 10, 9, '#fff9e6');
+        px(ctx, 23, top + 17, 2, 4, '#2b1d12');
+        px(ctx, 23, top + 20, 4, 2, '#2b1d12');
+        px(nctx, 19, top + 16, 10, 9, '#fff0a6');
+        // Belfry chamber with brass bell
+        px(ctx, 14, top + 2, 20, 11, '#635c54');
+        px(ctx, 17, top + 4, 14, 8, '#2b2520');
+        px(ctx, 21, top + 5, 6, 6, '#e8b63a'); // golden bell
+        px(ctx, 22, top + 10, 4, 2, '#f7d565');
+        px(nctx, 17, top + 4, 14, 8, '#ffcf54');
+        // Tall teal-copper spire
+        px(ctx, 11, top - 1, 26, 4, '#366e64');
+        px(ctx, 14, top - 6, 20, 6, '#438579');
+        px(ctx, 17, top - 11, 14, 6, '#549e91');
+        px(ctx, 20, top - 16, 8, 6, '#6ab5a7');
+        px(ctx, 23, top - 23, 2, 8, '#f0c048'); // golden finial
+      });
+    }
+
+    buildHudIcons() {
+      const drawIcon = (key, fn) => {
+        const [c, ctx] = makeCanvas(14, 14);
+        fn(ctx);
+        this.icons[key] = c;
+      };
+      drawIcon('gold', ctx => {
+        px(ctx, 3, 2, 8, 10, '#a86c16');
+        px(ctx, 2, 3, 10, 8, '#d99a26');
+        px(ctx, 4, 3, 6, 8, '#f5c749');
+        px(ctx, 6, 5, 2, 4, '#fff2ad');
+      });
+      drawIcon('wood', ctx => {
+        px(ctx, 2, 6, 10, 6, '#5e381c');
+        px(ctx, 3, 7, 8, 4, '#9c6638');
+        px(ctx, 9, 7, 3, 4, '#deb581');
+        px(ctx, 4, 3, 8, 4, '#7d4e29');
+        px(ctx, 10, 3, 2, 4, '#deb581');
+      });
+      drawIcon('stone', ctx => {
+        px(ctx, 2, 6, 10, 6, '#585d66');
+        px(ctx, 3, 4, 8, 7, '#8f96a1');
+        px(ctx, 4, 4, 5, 3, '#c4cbd4');
+      });
+      drawIcon('food', ctx => {
+        px(ctx, 6, 2, 2, 10, '#c78c24');
+        px(ctx, 4, 3, 2, 2, '#f5ca51');
+        px(ctx, 8, 4, 2, 2, '#f5ca51');
+        px(ctx, 4, 6, 2, 2, '#f5ca51');
+        px(ctx, 8, 7, 2, 2, '#f5ca51');
+      });
+      drawIcon('pop', ctx => {
+        px(ctx, 5, 2, 4, 4, '#f2c29b');
+        px(ctx, 5, 1, 4, 2, '#5c381f');
+        px(ctx, 3, 7, 8, 5, '#4b86b5');
+        px(ctx, 4, 7, 6, 4, '#6aa5d4');
+      });
+      drawIcon('happy', ctx => {
+        px(ctx, 2, 3, 10, 8, '#b8372c');
+        px(ctx, 3, 2, 3, 3, '#e85b4f');
+        px(ctx, 8, 2, 3, 3, '#e85b4f');
+        px(ctx, 3, 4, 8, 5, '#e85b4f');
+        px(ctx, 5, 9, 4, 2, '#e85b4f');
+        px(ctx, 6, 11, 2, 1, '#e85b4f');
+        px(ctx, 4, 4, 2, 2, '#ffa199');
+      });
+    }
+
+    getThumbnail(id) {
+      const def = BUILDINGS[id];
+      const [c, ctx] = makeCanvas(32, 32);
+      if (def.isRoad) {
+        const src = def.isRoad === ROAD.BRIDGE ? this.roads.bridgeH : this.roads[def.isRoad][15];
+        ctx.drawImage(src, 4, 4, 24, 24);
+      } else {
+        const entry = this.buildings[id];
+        const src = entry.canvas;
+        const scale = Math.min(28 / src.width, 28 / src.height);
+        const dw = Math.round(src.width * scale);
+        const dh = Math.round(src.height * scale);
+        ctx.drawImage(src, Math.round((32 - dw) / 2), Math.round((32 - dh) / 2), dw, dh);
+      }
+      return c;
+    }
+  }
+
+  /* =========================================================================
+     4. SEEDED MAP GENERATOR (PASTORAL VALLEY)
+     ========================================================================= */
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function() {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function valueNoise2D(seed) {
+    const rand = mulberry32(seed);
+    const grid = [];
+    for (let y = 0; y < 20; y++) {
+      grid[y] = [];
+      for (let x = 0; x < 20; x++) grid[y][x] = rand();
+    }
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smooth = t => t * t * (3 - 2 * t);
+    return (x, y) => {
+      const xi = Math.floor(x) % 19;
+      const yi = Math.floor(y) % 19;
+      const xf = smooth(x - Math.floor(x));
+      const yf = smooth(y - Math.floor(y));
+      const v00 = grid[yi][xi], v10 = grid[yi][xi + 1];
+      const v01 = grid[yi + 1][xi], v11 = grid[yi + 1][xi + 1];
+      return lerp(lerp(v00, v10, xf), lerp(v01, v11, xf), yf);
+    };
+  }
+
+  /* =========================================================================
+     5. WEIGHTED A* PATHFINDING
+     ========================================================================= */
+  function findPath(game, sx, sy, tx, ty) {
+    if (sx === tx && sy === ty) return [{ x: tx, y: ty }];
+    const inBounds = (x, y) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
+    const key = (x, y) => y * MAP_SIZE + x;
+    const open = [{ x: sx, y: sy, g: 0, f: Math.abs(tx - sx) + Math.abs(ty - sy) }];
+    const cameFrom = new Int32Array(MAP_SIZE * MAP_SIZE).fill(-1);
+    const gScore = new Float32Array(MAP_SIZE * MAP_SIZE).fill(1e9);
+    gScore[key(sx, sy)] = 0;
+    const closed = new Uint8Array(MAP_SIZE * MAP_SIZE);
+
+    let iter = 0;
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    while (open.length > 0 && iter++ < 520) {
+      let bestIdx = 0;
+      for (let i = 1; i < open.length; i++) {
+        if (open[i].f < open[bestIdx].f) bestIdx = i;
+      }
+      const cur = open.splice(bestIdx, 1)[0];
+      const ck = key(cur.x, cur.y);
+      if (closed[ck]) continue;
+      closed[ck] = 1;
+
+      if (cur.x === tx && cur.y === ty) {
+        const path = [];
+        let k = ck;
+        while (k !== -1 && k !== key(sx, sy)) {
+          path.push({ x: k % MAP_SIZE, y: Math.floor(k / MAP_SIZE) });
+          k = cameFrom[k];
+        }
+        path.reverse();
+        return path;
+      }
+
+      for (const [dx, dy] of dirs) {
+        const nx = cur.x + dx, ny = cur.y + dy;
+        if (!inBounds(nx, ny)) continue;
+        const nk = key(nx, ny);
+        if (closed[nk]) continue;
+        const t = game.terrain[ny][nx];
+        const r = game.road[ny][nx];
+        // Cannot walk on water unless bridge
+        if (t === TERRAIN.WATER && r !== ROAD.BRIDGE) continue;
+        // Allow walking into target tile even if building occupies it
+        const isTarget = nx === tx && ny === ty;
+        let stepCost = 2.2;
+        if (r === ROAD.STONE) stepCost = 0.4;
+        else if (r === ROAD.DIRT || r === ROAD.BRIDGE) stepCost = 0.6;
+        else if (game.bGrid[ny][nx] > 0 && !isTarget) stepCost = 3.2;
+        else if (t === TERRAIN.ROCK && !isTarget) stepCost = 4.0;
+
+        const ng = cur.g + stepCost;
+        if (ng < gScore[nk]) {
+          gScore[nk] = ng;
+          cameFrom[nk] = ck;
+          const h = (Math.abs(tx - nx) + Math.abs(ty - ny)) * 0.45;
+          open.push({ x: nx, y: ny, g: ng, f: ng + h });
+        }
+      }
+    }
+    return null;
+  }
+
+  /* =========================================================================
+     6. MAIN GAME STATE & SIMULATION ENGINE
+     ========================================================================= */
+  class PixelTownGame {
+    constructor() {
+      this.atlas = new SpriteAtlas();
+      this.sfx = new SoundFX();
+
+      this.canvas = document.getElementById('game-canvas');
+      this.ctx = this.canvas.getContext('2d');
+      this.miniCanvas = document.getElementById('minimap-canvas');
+      this.miniCtx = this.miniCanvas.getContext('2d');
+
+      // Camera
+      this.cam = { x: (MAP_SIZE * TILE) / 2, y: (MAP_SIZE * TILE) / 2, zoom: 1.85 };
+      this.keys = new Set();
+
+      // Tool & UI State
+      this.activeCat = 'infra';
+      this.mode = 'inspect'; // 'inspect' | 'build' | 'demolish'
+      this.selectedBuildId = null;
+      this.selectedEntity = null; // { type: 'building'|'citizen', id }
+      this.hoverTile = null;
+      this.isPainting = false;
+      this.isPanning = false;
+      this.panStart = null;
+      this.pointerMoved = false;
+
+      // Simulation State
+      this.speed = 1;
+      this.prevSpeedBeforeModal = 1;
+      this.animTime = 0;
+      this.simAcc = 0;
+      this.prodAcc = 0;
+      this.autoSaveAcc = 0;
+      this.eventCooldown = 55;
+      this.nextId = 1;
+      this.nextCitizenId = 1;
+
+      this.particles = [];
+      this.floaters = [];
+
+      // Initialize or Load Save
+      if (!this.loadFromStorage()) {
+        this.newWorld(Math.floor(Math.random() * 999999) + 1);
+      }
+
+      this.initUI();
+      this.bindInputs();
+      this.resize();
+      this.renderHudIcons();
+      this.refreshHud();
+      this.refreshBuildDock();
+      this.refreshQuests();
+
+      // Observe top-bar height so side panels never overlap wrapped HUD
+      const topBar = document.getElementById('top-bar');
+      if (topBar && typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => this.syncHudOffset()).observe(topBar);
+      }
+      this.syncHudOffset();
+
+      // Main loop (first frame seeds lastFrame to prevent negative dt)
+      this.lastFrame = null;
+      requestAnimationFrame((t) => this.loop(t));
+    }
+
+    syncHudOffset() {
+      const topBar = document.getElementById('top-bar');
+      if (topBar) {
+        const rect = topBar.getBoundingClientRect();
+        document.documentElement.style.setProperty('--hud-top', `${Math.ceil(rect.bottom) + 8}px`);
+      }
+    }
+
+    newWorld(seed) {
+      this.seed = seed;
+      this.nextId = 1;
+      this.nextCitizenId = 1;
+      this.terrain = [];
+      this.terrainVar = [];
+      this.road = [];
+      this.bGrid = [];
+      this.buildings = [];
+      this.citizens = [];
+      this.particles = [];
+      this.floaters = [];
+      this.completedQuests = [];
+      this.selectedEntity = null;
+
+      this.res = { gold: 320, wood: 48, stone: 22, food: 45 };
+      this.dailyDelta = { gold: 0, wood: 0, stone: 0, food: 0 };
+      this.townLv = 1;
+      this.happiness = 72;
+      this.eventHappyBoost = 0;
+      this.year = 1;
+      this.seasonIdx = 0;
+      this.dayInSeason = 1;
+      this.totalDays = 1;
+      this.hour = 8.0; // 0..24
+      this.weather = 'clear'; // 'clear' | 'rain' | 'snow'
+      this.weatherTimer = 30;
+      this.eventCooldown = 50;
+
+      const rand = mulberry32(seed);
+      const nForest = valueNoise2D(seed + 17);
+      const nRock = valueNoise2D(seed + 91);
+
+      for (let y = 0; y < MAP_SIZE; y++) {
+        this.terrain[y] = new Uint8Array(MAP_SIZE);
+        this.terrainVar[y] = new Uint8Array(MAP_SIZE);
+        this.road[y] = new Uint8Array(MAP_SIZE);
+        this.bGrid[y] = new Int32Array(MAP_SIZE);
+        for (let x = 0; x < MAP_SIZE; x++) {
+          this.terrainVar[y][x] = Math.floor(rand() * 4);
+          const fVal = nForest(x * 0.24, y * 0.24);
+          const rVal = nRock(x * 0.28, y * 0.28);
+          if (rVal > 0.78) this.terrain[y][x] = TERRAIN.ROCK;
+          else if (fVal > 0.61) this.terrain[y][x] = TERRAIN.FOREST;
+          else this.terrain[y][x] = TERRAIN.GRASS;
+        }
+      }
+
+      // Carve a graceful winding river running vertically slightly right of center
+      let rx = Math.floor(MAP_SIZE * 0.62);
+      const phase = rand() * Math.PI * 2;
+      for (let y = 0; y < MAP_SIZE; y++) {
+        const cx = Math.round(rx + Math.sin(y * 0.22 + phase) * 3.2);
+        for (let dx = -1; dx <= 1; dx++) {
+          const tx = cx + dx;
+          if (tx >= 2 && tx < MAP_SIZE - 2) {
+            if (dx === 0 || (dx === 1 && ((y + Math.floor(phase * 3)) % 3 !== 0))) {
+              this.terrain[y][tx] = TERRAIN.WATER;
+            }
+          }
+        }
+      }
+
+      // Make riverbanks fertile & clear center starter meadow
+      const mid = Math.floor(MAP_SIZE / 2);
+      for (let y = 0; y < MAP_SIZE; y++) {
+        for (let x = 0; x < MAP_SIZE; x++) {
+          if (this.terrain[y][x] !== TERRAIN.WATER) {
+            let adjWater = false;
+            for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]]) {
+              const nx = x + dx, ny = y + dy;
+              if (nx >= 0 && ny >= 0 && nx < MAP_SIZE && ny < MAP_SIZE && this.terrain[ny][nx] === TERRAIN.WATER) {
+                adjWater = true;
+              }
+            }
+            if (adjWater && this.terrain[y][x] === TERRAIN.GRASS) {
+              this.terrain[y][x] = TERRAIN.FERTILE;
+            }
+          }
+          // Keep starter meadow open (around mid-3 .. mid+2)
+          if (x >= mid - 5 && x <= mid + 2 && y >= mid - 4 && y <= mid + 4) {
+            if (this.terrain[y][x] !== TERRAIN.WATER) {
+              this.terrain[y][x] = TERRAIN.GRASS;
+            }
+          }
+        }
+      }
+
+      // Ensure at least one nearby forest patch & rock patch so player has clear objectives
+      for (let y = mid - 7; y <= mid - 5; y++) {
+        for (let x = mid - 5; x <= mid - 1; x++) {
+          if (this.terrain[y][x] !== TERRAIN.WATER) this.terrain[y][x] = TERRAIN.FOREST;
+        }
+      }
+      for (let y = mid + 5; y <= mid + 6; y++) {
+        for (let x = mid - 6; x <= mid - 4; x++) {
+          if (this.terrain[y][x] !== TERRAIN.WATER) this.terrain[y][x] = TERRAIN.ROCK;
+        }
+      }
+
+      // Seed a cozy starter hamlet so the world is immediately alive!
+      for (let x = mid - 4; x <= mid + 1; x++) {
+        if (this.terrain[mid][x] !== TERRAIN.WATER) this.road[mid][x] = ROAD.DIRT;
+      }
+      for (let y = mid - 2; y <= mid + 2; y++) {
+        if (this.terrain[y][mid - 1] !== TERRAIN.WATER) this.road[y][mid - 1] = ROAD.DIRT;
+      }
+      this.placeBuildingDirect('cottage', mid - 3, mid - 1);
+      this.placeBuildingDirect('cottage', mid - 3, mid + 1);
+      this.placeBuildingDirect('farm', mid, mid - 1);
+      this.placeBuildingDirect('well', mid - 2, mid - 1);
+
+      this.atlas.buildSeason(this.seasonIdx);
+      this.recomputeTownMetrics();
+      for (let i = 0; i < 4; i++) this.spawnCitizen();
+
+      this.cam.x = (mid - 1) * TILE;
+      this.cam.y = mid * TILE;
+      this.cam.zoom = 1.85;
+      this.drawMinimap();
+    }
+
+    placeBuildingDirect(typeId, gx, gy) {
+      const def = BUILDINGS[typeId];
+      const b = {
+        id: this.nextId++,
+        type: typeId,
+        x: gx, y: gy,
+        w: def.w, h: def.h,
+        growth: 2, // farms start mature on starter map
+        workers: 0,
+        comboMult: 1,
+        combos: []
+      };
+      this.buildings.push(b);
+      for (let dy = 0; dy < def.h; dy++) {
+        for (let dx = 0; dx < def.w; dx++) {
+          this.bGrid[gy + dy][gx + dx] = b.id;
+          if (this.terrain[gy + dy][gx + dx] === TERRAIN.FOREST) {
+            this.terrain[gy + dy][gx + dx] = TERRAIN.GRASS;
+          }
+        }
+      }
+      return b;
+    }
+
+    countRoads() {
+      let n = 0;
+      for (let y = 0; y < MAP_SIZE; y++)
+        for (let x = 0; x < MAP_SIZE; x++)
+          if (this.road[y][x] > 0) n++;
+      return n;
+    }
+
+    countB(typeId) {
+      let n = 0;
+      for (const b of this.buildings) if (b.type === typeId) n++;
+      return n;
+    }
+
+    getBuildingById(id) {
+      return this.buildings.find(b => b.id === id) || null;
+    }
+
+    /* ---------- Placement Validation & Adjacency Combos ---------- */
+    canAfford(cost) {
+      for (const [k, v] of Object.entries(cost || {})) {
+        if ((this.res[k] || 0) < v) return false;
+      }
+      return true;
+    }
+
+    spendCost(cost) {
+      for (const [k, v] of Object.entries(cost || {})) {
+        this.res[k] = Math.max(0, (this.res[k] || 0) - v);
+      }
+    }
+
+    canPlace(typeId, gx, gy) {
+      const def = BUILDINGS[typeId];
+      if (!def) return { ok: false, reason: '未知建築' };
+      if (def.unlockLv > this.townLv) return { ok: false, reason: `需城鎮 Lv.${def.unlockLv}` };
+      if (gx < 0 || gy < 0 || gx + def.w > MAP_SIZE || gy + def.h > MAP_SIZE) {
+        return { ok: false, reason: '超出地圖範圍' };
+      }
+
+      if (def.isRoad) {
+        const t = this.terrain[gy][gx];
+        if (this.bGrid[gy][gx] > 0) return { ok: false, reason: '已有建築物' };
+        if (def.onWater) {
+          if (t !== TERRAIN.WATER) return { ok: false, reason: '木橋須建於河流上' };
+          if (this.road[gy][gx] === ROAD.BRIDGE) return { ok: false, reason: '已有木橋' };
+          return { ok: true };
+        } else {
+          if (t === TERRAIN.WATER) return { ok: false, reason: '水域請使用木橋' };
+          if (t === TERRAIN.ROCK) return { ok: false, reason: '無法在岩脈鋪路' };
+          if (this.road[gy][gx] === def.isRoad) return { ok: false, reason: '已鋪設相同道路' };
+          return { ok: true };
+        }
+      }
+
+      // Building footprint check
+      for (let dy = 0; dy < def.h; dy++) {
+        for (let dx = 0; dx < def.w; dx++) {
+          const tx = gx + dx, ty = gy + dy;
+          const t = this.terrain[ty][tx];
+          if (t === TERRAIN.WATER) return { ok: false, reason: '無法建於水域上' };
+          if (t === TERRAIN.ROCK) return { ok: false, reason: '無法覆蓋岩脈（請建於岩脈旁）' };
+          if (this.bGrid[ty][tx] > 0) return { ok: false, reason: '此處已有建築物' };
+          if (this.road[ty][tx] > 0) return { ok: false, reason: '請先拆除道路' };
+        }
+      }
+
+      if (def.nearWater && !this.hasTerrainNear(gx, gy, def.w, def.h, TERRAIN.WATER, 1)) {
+        return { ok: false, reason: '漁屋必須緊鄰河流建造' };
+      }
+      if (def.nearRock && !this.hasTerrainNear(gx, gy, def.w, def.h, TERRAIN.ROCK, 2)) {
+        return { ok: false, reason: '採石場須鄰近岩脈（2格內）' };
+      }
+      return { ok: true };
+    }
+
+    hasTerrainNear(gx, gy, w, h, terrainType, radius) {
+      for (let y = gy - radius; y < gy + h + radius; y++) {
+        for (let x = gx - radius; x < gx + w + radius; x++) {
+          if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) continue;
+          if (this.terrain[y][x] === terrainType) return true;
+        }
+      }
+      return false;
+    }
+
+    evaluateAdjacency(typeId, gx, gy, ignoreBuildingId = -1) {
+      const def = BUILDINGS[typeId];
+      if (!def || def.isRoad) return { mult: 1, happyMod: 0, list: [], links: [] };
+
+      const cx = gx + def.w / 2;
+      const cy = gy + def.h / 2;
+      let mult = 1.0;
+      let happyMod = 0;
+      const list = [];
+      const links = [];
+
+      const distToB = (b) => {
+        const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+        return Math.hypot(cx - bx, cy - by);
+      };
+
+      // Farm combos
+      if (typeId === 'farm') {
+        if (this.terrain[gy][gx] === TERRAIN.FERTILE || this.hasTerrainNear(gx, gy, 1, 1, TERRAIN.WATER, 1)) {
+          mult += 0.30;
+          list.push({ text: '河岸肥沃灌溉 +30%', pos: true });
+        }
+        for (const b of this.buildings) {
+          if (b.id === ignoreBuildingId) continue;
+          if (b.type === 'windmill' && distToB(b) <= 4.3) {
+            mult += 0.40;
+            list.push({ text: '風車磨坊加成 +40%', pos: true });
+            links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '+40%' });
+            break;
+          }
+        }
+      }
+
+      // Lumber combos: nearby forest tiles
+      if (typeId === 'lumber') {
+        let trees = 0;
+        for (let y = gy - 3; y < gy + def.h + 3; y++) {
+          for (let x = gx - 3; x < gx + def.w + 3; x++) {
+            if (x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE && this.terrain[y][x] === TERRAIN.FOREST) {
+              trees++;
+            }
+          }
+        }
+        const bonus = Math.min(1.0, trees * 0.08);
+        if (trees > 0) {
+          mult += bonus;
+          list.push({ text: `周圍 ${trees} 格森林 +${Math.round(bonus * 100)}%`, pos: true });
+        } else {
+          mult *= 0.5;
+          list.push({ text: '缺乏森林 -50%', pos: false });
+        }
+      }
+
+      // Quarry combos: nearby rock veins
+      if (typeId === 'quarry') {
+        let rocks = 0;
+        for (let y = gy - 2; y < gy + def.h + 2; y++) {
+          for (let x = gx - 2; x < gx + def.w + 2; x++) {
+            if (x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE && this.terrain[y][x] === TERRAIN.ROCK) {
+              rocks++;
+            }
+          }
+        }
+        const bonus = Math.min(0.8, rocks * 0.15);
+        if (rocks > 0) {
+          mult += bonus;
+          list.push({ text: `豐沛岩脈(${rocks}格) +${Math.round(bonus * 100)}%`, pos: true });
+        }
+      }
+
+      // Housing combos (Cottage & Manor)
+      if (def.cat === 'house') {
+        let hasWell = false, hasPark = false, hasTavern = false, hasQuarry = false;
+        for (const b of this.buildings) {
+          if (b.id === ignoreBuildingId) continue;
+          const d = distToB(b);
+          if (b.type === 'well' && d <= 3.4 && !hasWell) {
+            hasWell = true; mult += 0.12; happyMod += 3;
+            list.push({ text: '水井便利 +12%', pos: true });
+            links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '+12%' });
+          } else if (b.type === 'park' && d <= 4.4 && !hasPark) {
+            hasPark = true; mult += 0.20; happyMod += 6;
+            list.push({ text: '噴泉公園景觀 +20%', pos: true });
+            links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '+20%' });
+          } else if (b.type === 'tavern' && d <= 4.4 && !hasTavern) {
+            hasTavern = true; mult += 0.15; happyMod += 4;
+            list.push({ text: '酒館夜生活 +15%', pos: true });
+            links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '+15%' });
+          } else if (b.type === 'quarry' && d <= 3.5 && !hasQuarry) {
+            hasQuarry = true; mult -= 0.10; happyMod -= 8;
+            list.push({ text: '採石場噪音 -10%', pos: false });
+            links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: false, label: '-10%' });
+          }
+        }
+      }
+
+      // Commercial combos (Shop, Bakery, Tavern)
+      if (def.cat === 'comm') {
+        let nearHouses = 0;
+        let hasGrainSource = false;
+        for (const b of this.buildings) {
+          if (b.id === ignoreBuildingId) continue;
+          const d = distToB(b);
+          const bDef = BUILDINGS[b.type];
+          if (bDef.cat === 'house' && d <= 4.2) {
+            nearHouses++;
+            if (nearHouses <= 4) {
+              links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '+15%' });
+            }
+          }
+          if (typeId === 'bakery' && (b.type === 'farm' || b.type === 'windmill') && d <= 3.6 && !hasGrainSource) {
+            hasGrainSource = true;
+            mult += 0.35;
+            list.push({ text: '新鮮麥粉直送 +35%', pos: true });
+            links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '+35%' });
+          }
+        }
+        if (nearHouses > 0) {
+          const hb = Math.min(0.60, nearHouses * 0.15);
+          mult += hb;
+          list.push({ text: `鄰近 ${nearHouses} 戶客群 +${Math.round(hb * 100)}%`, pos: true });
+        }
+      }
+
+      // Road connection bonus
+      let hasRoad = false;
+      for (let y = gy - 1; y <= gy + def.h; y++) {
+        for (let x = gx - 1; x <= gx + def.w; x++) {
+          if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) continue;
+          if (this.road[y][x] > 0) hasRoad = true;
+        }
+      }
+      if (hasRoad) {
+        mult += 0.10;
+        list.push({ text: '道路連通 +10%', pos: true });
+      }
+
+      return { mult: Math.max(0.4, mult), happyMod, list, links };
+    }
+
+    tryPlaceAt(gx, gy) {
+      const typeId = this.selectedBuildId;
+      const def = BUILDINGS[typeId];
+      if (!def) return false;
+      const check = this.canPlace(typeId, gx, gy);
+      if (!check.ok) {
+        if (!this.isPainting) {
+          this.sfx.playError();
+          this.showToast(`無法建造：${check.reason}`);
+        }
+        return false;
+      }
+      if (!this.canAfford(def.cost)) {
+        if (!this.isPainting) {
+          this.sfx.playError();
+          this.showToast('資源不足，無法建造！');
+        }
+        return false;
+      }
+
+      this.spendCost(def.cost);
+
+      if (def.isRoad) {
+        // Clearing forest when building a road yields +2 wood
+        if (this.terrain[gy][gx] === TERRAIN.FOREST) {
+          this.terrain[gy][gx] = TERRAIN.GRASS;
+          this.res.wood += 2;
+          this.addFloater((gx + 0.5) * TILE, gy * TILE, '+2木材', '#d4a672');
+        }
+        this.road[gy][gx] = def.isRoad;
+        this.sfx.playRoad();
+        this.spawnBurst((gx + 0.5) * TILE, (gy + 0.5) * TILE, '#dec392', 6);
+      } else {
+        // Clearing forest inside footprint yields wood
+        let clearedTrees = 0;
+        for (let dy = 0; dy < def.h; dy++) {
+          for (let dx = 0; dx < def.w; dx++) {
+            if (this.terrain[gy + dy][gx + dx] === TERRAIN.FOREST) clearedTrees++;
+          }
+        }
+        if (clearedTrees > 0) {
+          this.res.wood += clearedTrees * 2;
+          this.addFloater((gx + def.w / 2) * TILE, gy * TILE, `+${clearedTrees * 2}開墾木`, '#d4a672');
+        }
+        const b = this.placeBuildingDirect(typeId, gx, gy);
+        b.growth = typeId === 'farm' ? 0 : 2;
+        this.sfx.playBuild();
+        this.spawnBurst((gx + def.w / 2) * TILE, (gy + def.h / 2) * TILE, '#f7e19c', 12);
+      }
+
+      this.recomputeTownMetrics();
+      this.checkQuests();
+      this.refreshHud();
+      this.refreshBuildDock();
+      this.drawMinimap();
+      return true;
+    }
+
+    tryDemolishAt(gx, gy) {
+      if (gx < 0 || gy < 0 || gx >= MAP_SIZE || gy >= MAP_SIZE) return false;
+      const bId = this.bGrid[gy][gx];
+      if (bId > 0) {
+        const idx = this.buildings.findIndex(b => b.id === bId);
+        if (idx !== -1) {
+          const b = this.buildings[idx];
+          const def = BUILDINGS[b.type];
+          for (let dy = 0; dy < b.h; dy++) {
+            for (let dx = 0; dx < b.w; dx++) {
+              this.bGrid[b.y + dy][b.x + dx] = 0;
+            }
+          }
+          this.buildings.splice(idx, 1);
+          // 50% refund
+          const refundParts = [];
+          for (const [k, v] of Object.entries(def.cost || {})) {
+            const rf = Math.floor(v * 0.5);
+            if (rf > 0) {
+              this.res[k] = (this.res[k] || 0) + rf;
+              refundParts.push(`+${rf}${k === 'gold' ? 'G' : k === 'wood' ? '木' : '石'}`);
+            }
+          }
+          if (this.selectedEntity && this.selectedEntity.type === 'building' && this.selectedEntity.id === bId) {
+            this.selectedEntity = null;
+            this.refreshInspector();
+          }
+          this.sfx.playDemolish();
+          this.spawnBurst((b.x + b.w / 2) * TILE, (b.y + b.h / 2) * TILE, '#c99b70', 10);
+          if (refundParts.length) {
+            this.addFloater((b.x + b.w / 2) * TILE, b.y * TILE, `返還 ${refundParts.join(' ')}`, '#f5d478');
+          }
+          this.recomputeTownMetrics();
+          this.refreshHud();
+          this.refreshBuildDock();
+          this.drawMinimap();
+          return true;
+        }
+      } else if (this.road[gy][gx] > 0) {
+        this.road[gy][gx] = ROAD.NONE;
+        this.res.gold += 2;
+        this.sfx.playDemolish();
+        this.spawnBurst((gx + 0.5) * TILE, (gy + 0.5) * TILE, '#b5a895', 5);
+        this.recomputeTownMetrics();
+        this.refreshHud();
+        this.drawMinimap();
+        return true;
+      } else if (this.terrain[gy][gx] === TERRAIN.FOREST) {
+        // Chop wild tree for +3 wood
+        this.terrain[gy][gx] = TERRAIN.GRASS;
+        this.res.wood += 3;
+        this.sfx.playRoad();
+        this.spawnBurst((gx + 0.5) * TILE, (gy + 0.5) * TILE, '#7cb553', 8);
+        this.addFloater((gx + 0.5) * TILE, gy * TILE, '+3木材', '#d4a672');
+        this.recomputeTownMetrics();
+        this.refreshHud();
+        this.drawMinimap();
+        return true;
+      }
+      return false;
+    }
+
+    /* ---------- Town Metrics, Economy & Progression ---------- */
+    recomputeTownMetrics() {
+      let popCap = 0;
+      let totalJobs = 0;
+      let baseHappy = 62 + this.eventHappyBoost;
+      let daily = { gold: 0, wood: 0, stone: 0, food: 0 };
+
+      const season = SEASONS[this.seasonIdx];
+
+      for (const b of this.buildings) {
+        const def = BUILDINGS[b.type];
+        const adj = this.evaluateAdjacency(b.type, b.x, b.y, b.id);
+        b.comboMult = adj.mult;
+        b.combos = adj.list;
+        if (def.popCap) popCap += def.popCap;
+        if (def.jobs) totalJobs += def.jobs;
+        if (def.happyBonus) baseHappy += def.happyBonus;
+        baseHappy += adj.happyMod * 0.45;
+      }
+
+      this.popCap = popCap;
+      const pop = this.citizens.length;
+
+      // Distribute available workforce proportionally across workplaces
+      const workRatio = totalJobs > 0 ? Math.min(1, Math.max(0.35, pop / totalJobs)) : 1;
+
+      // Food adequacy modifier
+      const foodNeed = Math.max(1, Math.ceil(pop * 0.75));
+      if (this.res.food <= 0 && pop > 0) baseHappy -= 22;
+      else if (this.res.food >= foodNeed * 3) baseHappy += 6;
+
+      this.happiness = Math.max(15, Math.min(100, Math.round(baseHappy)));
+      const happyMult = 0.7 + (this.happiness / 100) * 0.5; // 0.77 .. 1.20
+
+      // Calculate projected daily net resource production
+      for (const b of this.buildings) {
+        const def = BUILDINGS[b.type];
+        b.workers = def.jobs ? Math.max(1, Math.round(def.jobs * workRatio)) : 0;
+        const eff = b.comboMult * happyMult * (def.jobs ? workRatio : 1);
+        for (const [k, v] of Object.entries(def.prod || {})) {
+          let amt = v;
+          if (amt > 0) {
+            amt *= eff;
+            if (b.type === 'farm' && k === 'food') amt *= season.foodMult;
+          }
+          daily[k] += amt;
+        }
+      }
+      daily.food -= foodNeed;
+
+      this.dailyDelta = {
+        gold: Math.round(daily.gold),
+        wood: Math.round(daily.wood),
+        stone: Math.round(daily.stone),
+        food: Math.round(daily.food)
+      };
+
+      // Check Town Level Upgrade
+      for (let i = TOWN_LEVELS.length - 1; i >= 0; i--) {
+        const lvl = TOWN_LEVELS[i];
+        const hasBell = !lvl.bell || this.countB('belltower') > 0;
+        if (lvl.lv > this.townLv && pop >= lvl.pop && this.happiness >= lvl.happy && hasBell) {
+          this.townLv = lvl.lv;
+          this.sfx.playLevelUp();
+          this.showToast(`🎉 城鎮晉升 Lv.${lvl.lv}【${lvl.title}】！已解鎖新建築！`);
+          this.spawnBurst(this.cam.x, this.cam.y, '#ffd954', 24);
+          this.refreshBuildDock();
+          this.checkQuests();
+          break;
+        }
+      }
+    }
+
+    /* ---------- Citizens AI ---------- */
+    spawnCitizen() {
+      const houses = this.buildings.filter(b => BUILDINGS[b.type].cat === 'house');
+      const home = houses.length ? houses[Math.floor(Math.random() * houses.length)] : null;
+      const sx = home ? home.x + 0.5 : MAP_SIZE / 2;
+      const sy = home ? home.y + home.h : MAP_SIZE / 2;
+      const shirtColors = ['#4c8cb5', '#c95d47', '#5a9947', '#d99a32', '#8c619c', '#3d998d'];
+      const hairColors = ['#4a2d18', '#8c5328', '#d4a44c', '#29221e', '#9e472a'];
+      const c = {
+        id: this.nextCitizenId++,
+        name: CITIZEN_NAMES[(this.nextCitizenId - 1) % CITIZEN_NAMES.length],
+        homeId: home ? home.id : null,
+        workId: null,
+        x: sx, y: sy,
+        tx: sx, ty: sy,
+        path: [],
+        state: 'idle',
+        stateTimer: 1 + Math.random() * 2,
+        facing: 1,
+        walkPhase: Math.random() * 6,
+        shirt: shirtColors[this.nextCitizenId % shirtColors.length],
+        hair: hairColors[this.nextCitizenId % hairColors.length],
+        bubble: null,
+        bubbleTimer: 0
+      };
+      this.citizens.push(c);
+      return c;
+    }
+
+    pickCitizenDestination(c) {
+      const isNight = this.hour >= 20.5 || this.hour < 5.5;
+      const houses = this.buildings.filter(b => BUILDINGS[b.type].cat === 'house');
+      if (!c.homeId || !this.getBuildingById(c.homeId)) {
+        c.homeId = houses.length ? houses[Math.floor(Math.random() * houses.length)].id : null;
+      }
+
+      const pickTarget = (b) => ({
+        x: Math.min(MAP_SIZE - 1, Math.max(0, Math.floor(b.x + b.w / 2))),
+        y: Math.min(MAP_SIZE - 1, Math.max(0, Math.floor(b.y + b.h)))
+      });
+
+      if (isNight && c.homeId) {
+        const h = this.getBuildingById(c.homeId);
+        if (h) {
+          c.state = 'going_home';
+          return pickTarget(h);
+        }
+      }
+
+      // Daytime: work, shop, or visit park/tavern
+      const works = this.buildings.filter(b => BUILDINGS[b.type].jobs > 0);
+      const leisure = this.buildings.filter(b => ['park', 'tavern', 'shop', 'bakery', 'well', 'belltower'].includes(b.type));
+
+      const r = Math.random();
+      if (works.length && r < 0.62) {
+        const w = works[Math.floor(Math.random() * works.length)];
+        c.workId = w.id;
+        c.state = 'commuting';
+        return pickTarget(w);
+      } else if (leisure.length && r < 0.9) {
+        const l = leisure[Math.floor(Math.random() * leisure.length)];
+        c.workId = l.id;
+        c.state = 'visiting';
+        return pickTarget(l);
+      } else {
+        // Stroll near center/home
+        const hx = Math.max(1, Math.min(MAP_SIZE - 2, Math.floor(c.x + (Math.random() - 0.5) * 8)));
+        const hy = Math.max(1, Math.min(MAP_SIZE - 2, Math.floor(c.y + (Math.random() - 0.5) * 8)));
+        if (this.terrain[hy][hx] !== TERRAIN.WATER) {
+          c.state = 'strolling';
+          return { x: hx, y: hy };
+        }
+      }
+      return null;
+    }
+
+    updateCitizens(dt) {
+      for (const c of this.citizens) {
+        if (c.bubbleTimer > 0) {
+          c.bubbleTimer -= dt;
+          if (c.bubbleTimer <= 0) c.bubble = null;
+        }
+
+        if (c.path.length > 0) {
+          const next = c.path[0];
+          const nx = next.x + 0.5, ny = next.y + 0.5;
+          const dx = nx - c.x, dy = ny - c.y;
+          const dist = Math.hypot(dx, dy);
+
+          const gx = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(c.x)));
+          const gy = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(c.y)));
+          const roadType = this.road[gy][gx];
+          let spd = 1.6;
+          if (roadType === ROAD.STONE) spd = 2.9;
+          else if (roadType === ROAD.DIRT || roadType === ROAD.BRIDGE) spd = 2.3;
+
+          if (dx !== 0) c.facing = dx > 0 ? 1 : -1;
+          c.walkPhase += dt * spd * 4.5;
+
+          const step = spd * dt;
+          if (dist <= step) {
+            c.x = nx; c.y = ny;
+            c.path.shift();
+            if (c.path.length === 0) {
+              // Arrived!
+              c.stateTimer = 2.5 + Math.random() * 3.5;
+              if (c.state === 'commuting') {
+                c.state = 'working';
+                const wb = this.getBuildingById(c.workId);
+                if (wb) {
+                  const icons = { farm: '🌾', lumber: '🪵', quarry: '🪨', fishery: '🐟', windmill: '⚙️', shop: '💰', bakery: '🥖', tavern: '🍺' };
+                  c.bubble = icons[wb.type] || '✨';
+                  c.bubbleTimer = 2.6;
+                }
+              } else if (c.state === 'visiting') {
+                c.state = 'relaxing';
+                c.bubble = this.happiness >= 65 ? '💛' : '🙂';
+                c.bubbleTimer = 2.4;
+              } else if (c.state === 'going_home') {
+                c.state = 'resting';
+                c.bubble = '💤';
+                c.bubbleTimer = 2.5;
+              } else {
+                c.state = 'idle';
+              }
+            }
+          } else {
+            c.x += (dx / dist) * step;
+            c.y += (dy / dist) * step;
+          }
+        } else {
+          c.stateTimer -= dt;
+          if (c.stateTimer <= 0) {
+            const dest = this.pickCitizenDestination(c);
+            if (dest) {
+              const path = findPath(this, Math.floor(c.x), Math.floor(c.y), dest.x, dest.y);
+              if (path && path.length > 0) {
+                c.path = path;
+              } else {
+                c.stateTimer = 2.0;
+              }
+            } else {
+              c.stateTimer = 2.0;
+            }
+          }
+        }
+      }
+    }
+
+    /* ---------- Fixed Simulation Tick ---------- */
+    stepSimulation(dt) {
+      if (this.speed === 0) return;
+      const simDt = dt * this.speed;
+
+      // Advance clock: 1 full day = 60 seconds at 1x speed (0.4 hours per sec)
+      const prevHour = this.hour;
+      this.hour += simDt * 0.4;
+
+      // Weather transitions
+      this.weatherTimer -= simDt;
+      if (this.weatherTimer <= 0) {
+        this.weatherTimer = 28 + Math.random() * 32;
+        const r = Math.random();
+        if (this.seasonIdx === 3) this.weather = r < 0.65 ? 'snow' : 'clear';
+        else if (this.seasonIdx === 1) this.weather = r < 0.25 ? 'rain' : 'clear';
+        else this.weather = r < 0.2 ? 'rain' : 'clear';
+      }
+
+      // New day rollover at 24:00
+      if (this.hour >= 24) {
+        this.hour -= 24;
+        this.onNewDay();
+      }
+
+      // Periodic smooth production ticks (4 times per game-day = every 6 game hours)
+      this.prodAcc += simDt;
+      if (this.prodAcc >= 15) {
+        this.prodAcc -= 15;
+        this.tickProductionSlice(0.25);
+      }
+
+      // Citizens update
+      this.updateCitizens(simDt);
+
+      // Random event countdown
+      this.eventCooldown -= simDt;
+      if (this.eventCooldown <= 0 && this.totalDays >= 2) {
+        this.eventCooldown = 85 + Math.random() * 55;
+        this.triggerRandomEvent();
+      }
+
+      // Auto-save every 30 real seconds
+      this.autoSaveAcc += dt;
+      if (this.autoSaveAcc >= 30) {
+        this.autoSaveAcc = 0;
+        this.saveToStorage(true);
+      }
+
+      // Refresh clock text every ~0.25 game hour
+      if (Math.floor(prevHour * 4) !== Math.floor(this.hour * 4)) {
+        this.refreshClock();
+      }
+    }
+
+    tickProductionSlice(fraction) {
+      this.recomputeTownMetrics();
+
+      // Advance wheat farm growth visually
+      for (const b of this.buildings) {
+        if (b.type === 'farm') {
+          b.growth = (b.growth + 1) % 3;
+        }
+      }
+
+      const d = this.dailyDelta;
+      const addG = Math.round(d.gold * fraction);
+      const addW = Math.round(d.wood * fraction);
+      const addS = Math.round(d.stone * fraction);
+      const addF = Math.round(d.food * fraction);
+
+      this.res.gold = Math.max(0, this.res.gold + addG);
+      this.res.wood = Math.max(0, this.res.wood + addW);
+      this.res.stone = Math.max(0, this.res.stone + addS);
+      this.res.food = Math.max(0, this.res.food + addF);
+
+      // Spawn cozy floating harvest indicators on a few random active buildings
+      const active = this.buildings.filter(b => {
+        const p = BUILDINGS[b.type].prod;
+        return p && Object.keys(p).length > 0;
+      });
+      if (active.length > 0) {
+        const sample = active[Math.floor(Math.random() * active.length)];
+        const p = BUILDINGS[sample.type].prod;
+        const wx = (sample.x + sample.w / 2) * TILE;
+        const wy = sample.y * TILE;
+        if (p.gold > 0) {
+          this.addFloater(wx, wy, `+${Math.max(1, Math.round(p.gold * sample.comboMult * fraction))}G`, '#ffd954');
+        } else if (p.food > 0) {
+          this.addFloater(wx, wy, `+${Math.max(1, Math.round(p.food * sample.comboMult * fraction))}糧`, '#a6eb78');
+        } else if (p.wood > 0) {
+          this.addFloater(wx, wy, `+${Math.max(1, Math.round(p.wood * sample.comboMult * fraction))}木`, '#e0b079');
+        } else if (p.stone > 0) {
+          this.addFloater(wx, wy, `+${Math.max(1, Math.round(p.stone * sample.comboMult * fraction))}石`, '#cfd6de');
+        }
+      }
+
+      this.checkQuests();
+      this.refreshHud();
+      this.refreshBuildDock();
+    }
+
+    onNewDay() {
+      this.totalDays++;
+      this.dayInSeason++;
+      if (this.dayInSeason > 5) {
+        this.dayInSeason = 1;
+        this.seasonIdx = (this.seasonIdx + 1) % 4;
+        if (this.seasonIdx === 0) this.year++;
+        this.atlas.buildSeason(this.seasonIdx);
+        this.showToast(`🌿 季節更替：迎來第 ${this.year} 年【${SEASONS[this.seasonIdx].name}季】`);
+        this.drawMinimap();
+      }
+
+      // Event mood boost decays slowly each day
+      if (this.eventHappyBoost > 0) this.eventHappyBoost = Math.max(0, this.eventHappyBoost - 1);
+
+      this.recomputeTownMetrics();
+
+      // Population migration based on housing capacity, food, and happiness
+      const season = SEASONS[this.seasonIdx];
+      if (this.citizens.length < this.popCap && this.res.food > 2 && this.happiness >= 45) {
+        const arrivals = Math.min(this.popCap - this.citizens.length, Math.max(1, Math.round(2 * season.popRate)));
+        for (let i = 0; i < arrivals; i++) this.spawnCitizen();
+        this.showToast(`👋 ${arrivals} 位新居民搬進了像素微鎮！`);
+      } else if (this.res.food <= 0 && this.citizens.length > 2) {
+        this.citizens.pop();
+        this.showToast('⚠️ 糧食短缺！有居民暫時離開了小鎮，請增建農田或漁屋。');
+      }
+
+      this.recomputeTownMetrics();
+      this.checkQuests();
+      this.refreshHud();
+    }
+
+    /* ---------- Quests & Random Events ---------- */
+    checkQuests() {
+      let changed = false;
+      for (const q of QUESTS) {
+        if (this.completedQuests.includes(q.id)) continue;
+        const [cur, max] = q.progress(this);
+        if (cur >= max) {
+          this.completedQuests.push(q.id);
+          const rewParts = [];
+          for (const [k, v] of Object.entries(q.reward)) {
+            this.res[k] = (this.res[k] || 0) + v;
+            rewParts.push(`+${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : k === 'stone' ? '石' : '糧'}`);
+          }
+          this.sfx.playCoin();
+          this.showToast(`🏆 目標完成「${q.title}」！獲得 ${rewParts.join(' ')}`);
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.refreshHud();
+        this.refreshBuildDock();
+      }
+      this.refreshQuests();
+    }
+
+    triggerRandomEvent() {
+      const evDialog = document.getElementById('event-dialog');
+      if (evDialog.open) return;
+      const ev = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+      this.prevSpeedBeforeModal = this.speed;
+      this.setSpeed(0);
+      this.sfx.playEvent();
+
+      document.getElementById('event-dialog-title').textContent = ev.title;
+      document.getElementById('event-dialog-desc').textContent = ev.desc;
+      const box = document.getElementById('event-dialog-choices');
+      box.innerHTML = '';
+
+      ev.choices.forEach((ch, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-btn choice-btn';
+        if (idx === 0) btn.autofocus = true;
+        const ok = ch.can(this);
+        btn.disabled = !ok;
+        btn.textContent = ok ? ch.label : `${ch.label}（資源不足）`;
+        btn.addEventListener('click', () => {
+          const msg = ch.run(this);
+          this.recomputeTownMetrics();
+          this.refreshHud();
+          this.refreshBuildDock();
+          evDialog.close();
+          this.setSpeed(this.prevSpeedBeforeModal || 1);
+          this.showToast(msg);
+        });
+        box.appendChild(btn);
+      });
+
+      evDialog.showModal();
+    }
+
+    /* ---------- Particles & Floating Text ---------- */
+    spawnBurst(wx, wy, color, count = 8) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const spd = 16 + Math.random() * 28;
+        this.particles.push({
+          kind: 'spark', x: wx, y: wy,
+          vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 12,
+          life: 0.45 + Math.random() * 0.35, maxLife: 0.8,
+          size: 2 + Math.floor(Math.random() * 2), color
+        });
+      }
+    }
+
+    addFloater(wx, wy, text, color) {
+      this.floaters.push({ x: wx, y: wy, text, color, life: 1.5 });
+    }
+
+    updateParticles(dt) {
+      // Chimney smoke from cottages, manors, bakeries, taverns
+      if (Math.random() < dt * 7) {
+        const smokers = this.buildings.filter(b => ['cottage', 'manor', 'bakery', 'tavern'].includes(b.type));
+        if (smokers.length) {
+          const b = smokers[Math.floor(Math.random() * smokers.length)];
+          const sx = (b.x + b.w * 0.72) * TILE;
+          const sy = b.y * TILE - 4;
+          this.particles.push({
+            kind: 'smoke', x: sx, y: sy,
+            vx: 4 + Math.random() * 4, vy: -10 - Math.random() * 5,
+            life: 1.6, maxLife: 1.6, size: 3, color: 'rgba(245, 240, 232, 0.75)'
+          });
+        }
+      }
+
+      // Ambient spring petals / summer fireflies
+      const isNight = this.hour >= 20 || this.hour < 5;
+      if (this.seasonIdx === 0 && Math.random() < dt * 4) {
+        this.particles.push({
+          kind: 'petal',
+          x: this.cam.x + (Math.random() - 0.5) * 420,
+          y: this.cam.y - 220,
+          vx: 14 + Math.random() * 12, vy: 18 + Math.random() * 10,
+          life: 4.5, maxLife: 4.5, size: 2, color: '#f7b6c8'
+        });
+      } else if (this.seasonIdx === 1 && isNight && Math.random() < dt * 5) {
+        this.particles.push({
+          kind: 'firefly',
+          x: this.cam.x + (Math.random() - 0.5) * 440,
+          y: this.cam.y + (Math.random() - 0.5) * 320,
+          vx: (Math.random() - 0.5) * 14, vy: (Math.random() - 0.5) * 14,
+          life: 2.5, maxLife: 2.5, size: 2, color: '#e6ff75'
+        });
+      }
+
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.life -= dt;
+        if (p.life <= 0) { this.particles.splice(i, 1); continue; }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.kind === 'spark') p.vy += 60 * dt;
+      }
+
+      for (let i = this.floaters.length - 1; i >= 0; i--) {
+        const f = this.floaters[i];
+        f.life -= dt;
+        f.y -= 16 * dt;
+        if (f.life <= 0) this.floaters.splice(i, 1);
+      }
+    }
+
+    /* =========================================================================
+       7. CANVAS 2D PIXEL RENDERER
+       ========================================================================= */
+    screenToWorld(sx, sy) {
+      const rect = this.canvas.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      return {
+        x: (sx - cx) / this.cam.zoom + this.cam.x,
+        y: (sy - cy) / this.cam.zoom + this.cam.y
+      };
+    }
+
+    worldToTile(wx, wy) {
+      return {
+        gx: Math.floor(wx / TILE),
+        gy: Math.floor(wy / TILE)
+      };
+    }
+
+    render() {
+      const ctx = this.ctx;
+      const dpr = window.devicePixelRatio || 1;
+      const vw = this.canvas.width / dpr;
+      const vh = this.canvas.height / dpr;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.imageSmoothingEnabled = false;
+
+      // Sky/void border fill
+      ctx.fillStyle = this.seasonIdx === 3 ? '#263842' : '#1f2d1c';
+      ctx.fillRect(0, 0, vw, vh);
+
+      // Camera transform
+      ctx.translate(Math.round(vw / 2), Math.round(vh / 2));
+      ctx.scale(this.cam.zoom, this.cam.zoom);
+      ctx.translate(-Math.round(this.cam.x), -Math.round(this.cam.y));
+
+      // Viewport culling bounds
+      const halfW = (vw / 2) / this.cam.zoom + TILE * 2;
+      const halfH = (vh / 2) / this.cam.zoom + TILE * 3;
+      const minX = Math.max(0, Math.floor((this.cam.x - halfW) / TILE));
+      const maxX = Math.min(MAP_SIZE - 1, Math.ceil((this.cam.x + halfW) / TILE));
+      const minY = Math.max(0, Math.floor((this.cam.y - halfH) / TILE));
+      const maxY = Math.min(MAP_SIZE - 1, Math.ceil((this.cam.y + halfH) / TILE));
+
+      const waterFrame = ((Math.floor(this.animTime * 2.5) % 3) + 3) % 3;
+
+      // 1. Terrain & Road Layer
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const t = this.terrain[y][x];
+          const v = this.terrainVar[y][x];
+          const pxX = x * TILE, pxY = y * TILE;
+
+          if (t === TERRAIN.WATER) {
+            ctx.drawImage(this.atlas.terrain.water[waterFrame], pxX, pxY);
+            // 4-sided pastoral riverbank embankment & soft shoreline foam
+            const bankCol = this.atlas.isWinter ? '#9db0ba' : '#695138';
+            const foamCol = 'rgba(232, 248, 255, 0.55)';
+            if (y > 0 && this.terrain[y - 1][x] !== TERRAIN.WATER) {
+              ctx.fillStyle = bankCol; ctx.fillRect(pxX, pxY, TILE, 3);
+              ctx.fillStyle = foamCol; ctx.fillRect(pxX, pxY + 3, TILE, 1);
+            }
+            if (y < MAP_SIZE - 1 && this.terrain[y + 1][x] !== TERRAIN.WATER) {
+              ctx.fillStyle = bankCol; ctx.fillRect(pxX, pxY + TILE - 2, TILE, 2);
+            }
+            if (x > 0 && this.terrain[y][x - 1] !== TERRAIN.WATER) {
+              ctx.fillStyle = bankCol; ctx.fillRect(pxX, pxY, 2, TILE);
+              ctx.fillStyle = foamCol; ctx.fillRect(pxX + 2, pxY, 1, TILE);
+            }
+            if (x < MAP_SIZE - 1 && this.terrain[y][x + 1] !== TERRAIN.WATER) {
+              ctx.fillStyle = bankCol; ctx.fillRect(pxX + TILE - 2, pxY, 2, TILE);
+            }
+          } else if (t === TERRAIN.FERTILE) {
+            ctx.drawImage(this.atlas.terrain.fertile[v % 2], pxX, pxY);
+          } else {
+            ctx.drawImage(this.atlas.terrain.grass[v], pxX, pxY);
+          }
+
+          // Road Layer (Auto-tiling bitmask)
+          const r = this.road[y][x];
+          if (r > 0) {
+            if (r === ROAD.BRIDGE) {
+              const horiz = (x > 0 && (this.terrain[y][x - 1] !== TERRAIN.WATER || this.road[y][x - 1] > 0))
+                         || (x < MAP_SIZE - 1 && (this.terrain[y][x + 1] !== TERRAIN.WATER || this.road[y][x + 1] > 0));
+              ctx.drawImage(horiz ? this.atlas.roads.bridgeH : this.atlas.roads.bridgeV, pxX, pxY);
+            } else {
+              let mask = 0;
+              if (y > 0 && this.road[y - 1][x] > 0) mask |= 1;
+              if (x < MAP_SIZE - 1 && this.road[y][x + 1] > 0) mask |= 2;
+              if (y < MAP_SIZE - 1 && this.road[y + 1][x] > 0) mask |= 4;
+              if (x > 0 && this.road[y][x - 1] > 0) mask |= 8;
+              ctx.drawImage(this.atlas.roads[r][mask], pxX, pxY);
+            }
+          }
+        }
+      }
+
+      // Subtle build grid when in build/demolish mode
+      if (this.mode !== 'inspect') {
+        ctx.strokeStyle = 'rgba(255, 250, 230, 0.14)';
+        ctx.lineWidth = 1 / this.cam.zoom;
+        ctx.beginPath();
+        for (let x = minX; x <= maxX + 1; x++) {
+          ctx.moveTo(x * TILE, minY * TILE);
+          ctx.lineTo(x * TILE, (maxY + 1) * TILE);
+        }
+        for (let y = minY; y <= maxY + 1; y++) {
+          ctx.moveTo(minX * TILE, y * TILE);
+          ctx.lineTo((maxX + 1) * TILE, y * TILE);
+        }
+        ctx.stroke();
+      }
+
+      // 2. Collect Y-Sorted Drawables (Trees, Rocks, Buildings, Citizens)
+      const drawList = [];
+
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const t = this.terrain[y][x];
+          if (t === TERRAIN.FOREST) {
+            drawList.push({ sortY: (y + 0.9) * TILE, kind: 'tree', x, y, v: this.terrainVar[y][x] % 2 });
+          } else if (t === TERRAIN.ROCK) {
+            drawList.push({ sortY: (y + 0.85) * TILE, kind: 'rock', x, y });
+          }
+        }
+      }
+
+      for (const b of this.buildings) {
+        if (b.x + b.w < minX || b.x > maxX || b.y + b.h < minY || b.y > maxY) continue;
+        drawList.push({ sortY: (b.y + b.h) * TILE, kind: 'building', b });
+      }
+
+      for (const c of this.citizens) {
+        if (c.x < minX - 1 || c.x > maxX + 1 || c.y < minY - 1 || c.y > maxY + 1) continue;
+        drawList.push({ sortY: c.y * TILE + 2, kind: 'citizen', c });
+      }
+
+      drawList.sort((a, b) => a.sortY - b.sortY);
+
+      const nightAlpha = this.getNightAlpha();
+
+      for (const item of drawList) {
+        if (item.kind === 'tree') {
+          const leafFrame = ((Math.floor(this.animTime * 1.4 + item.x * 0.7 + item.y * 0.5) % 2) + 2) % 2;
+          ctx.drawImage(this.atlas.terrain.trees[item.v][leafFrame], item.x * TILE, item.y * TILE - 8);
+        } else if (item.kind === 'rock') {
+          ctx.drawImage(this.atlas.terrain.rock, item.x * TILE, item.y * TILE);
+        } else if (item.kind === 'building') {
+          this.drawBuilding(ctx, item.b, nightAlpha);
+        } else if (item.kind === 'citizen') {
+          this.drawCitizen(ctx, item.c);
+        }
+      }
+
+      // 3. Particles
+      for (const p of this.particles) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // 4. Hover Build / Demolish Preview & Combo Lines
+      this.drawHoverOverlay(ctx);
+
+      // 5. Floating Text Popups
+      ctx.font = 'bold 8px sans-serif';
+      ctx.textAlign = 'center';
+      for (const f of this.floaters) {
+        ctx.globalAlpha = Math.min(1, f.life);
+        ctx.fillStyle = '#1a1009';
+        ctx.fillText(f.text, f.x + 1, f.y + 1);
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, f.x, f.y);
+      }
+      ctx.globalAlpha = 1;
+
+      // 6. Day / Night & Seasonal Atmospheric Lighting
+      this.drawLighting(ctx, minX, minY, maxX, maxY, nightAlpha);
+
+      ctx.restore();
+
+      // 7. Screen-space Weather Overlay (Rain / Snow)
+      this.drawWeatherScreen(ctx, vw, vh, dpr);
+    }
+
+    drawBuilding(ctx, b, nightAlpha) {
+      const pxX = b.x * TILE;
+      const pxY = b.y * TILE;
+
+      if (b.type === 'farm') {
+        ctx.drawImage(this.atlas.farmStages[b.growth % 3], pxX, pxY);
+      } else {
+        const entry = this.atlas.buildings[b.type];
+        ctx.drawImage(entry.canvas, pxX, pxY - entry.extraTop);
+
+        // Winter snow accent on roofs
+        if (this.atlas.isWinter && b.type !== 'park') {
+          ctx.fillStyle = 'rgba(242, 250, 255, 0.45)';
+          ctx.fillRect(pxX + 4, pxY - entry.extraTop + 3, b.w * TILE - 8, 3);
+        }
+
+        // Animated windmill blades
+        if (b.type === 'windmill') {
+          ctx.save();
+          ctx.translate(pxX + 24, pxY - entry.extraTop + 14);
+          ctx.rotate(this.animTime * 1.3);
+          for (let i = 0; i < 4; i++) {
+            ctx.rotate(Math.PI / 2);
+            ctx.fillStyle = '#6e4526';
+            ctx.fillRect(-1, -18, 2, 18);
+            ctx.fillStyle = '#f5ebd1';
+            ctx.fillRect(1, -16, 4, 12);
+            ctx.fillStyle = '#c4a97d';
+            ctx.fillRect(1, -12, 4, 1);
+            ctx.fillRect(1, -8, 4, 1);
+          }
+          ctx.fillStyle = '#4a2e18';
+          ctx.fillRect(-2, -2, 4, 4);
+          ctx.restore();
+        }
+
+        // Animated fountain sparkles
+        if (b.type === 'park') {
+          const sp = ((Math.floor(this.animTime * 6) % 3) + 3) % 3;
+          ctx.fillStyle = '#d4f2ff';
+          ctx.fillRect(pxX + 22, pxY + 12 - sp, 4, 2);
+          ctx.fillRect(pxX + 19 - sp, pxY + 18, 2, 2);
+          ctx.fillRect(pxX + 27 + sp, pxY + 18, 2, 2);
+        }
+
+        // Night glowing windows
+        if (nightAlpha > 0.15) {
+          const nl = this.atlas.nightLights[b.type];
+          ctx.globalAlpha = Math.min(1, nightAlpha * 1.4);
+          ctx.drawImage(nl.canvas, pxX, pxY - nl.extraTop);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      // Selection highlight
+      if (this.selectedEntity && this.selectedEntity.type === 'building' && this.selectedEntity.id === b.id) {
+        ctx.strokeStyle = '#ffdf5e';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(pxX + 0.5, pxY + 0.5, b.w * TILE - 1, b.h * TILE - 1);
+        const def = BUILDINGS[b.type];
+        if (def.auraRadius) {
+          ctx.strokeStyle = 'rgba(255, 223, 94, 0.55)';
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc((b.x + b.w / 2) * TILE, (b.y + b.h / 2) * TILE, def.auraRadius * TILE, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    }
+
+    drawCitizen(ctx, c) {
+      const x = Math.round(c.x * TILE);
+      const y = Math.round(c.y * TILE);
+      const bounce = c.path.length > 0 ? Math.round(Math.abs(Math.sin(c.walkPhase)) * 1.8) : 0;
+      const outline = '#2d1c24'; // Warm dark plum outline (never pure black)
+
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(24, 18, 26, 0.34)';
+      ctx.fillRect(x - 4, y - 1, 8, 2);
+
+      // Legs
+      const legOff = c.path.length > 0 ? Math.round(Math.sin(c.walkPhase)) : 0;
+      ctx.fillStyle = '#3b2b22';
+      ctx.fillRect(x - 2, y - 4 + legOff, 2, 3);
+      ctx.fillRect(x + 1, y - 4 - legOff, 2, 3);
+
+      // Chibi body outline & tunic
+      ctx.fillStyle = outline;
+      ctx.fillRect(x - 4, y - 9 - bounce, 8, 6);
+      ctx.fillStyle = c.shirt;
+      ctx.fillRect(x - 3, y - 8 - bounce, 6, 4);
+      ctx.fillStyle = 'rgba(255, 250, 230, 0.25)';
+      ctx.fillRect(x - 3, y - 8 - bounce, 2, 3); // top-left highlight
+
+      // Chibi head outline, skin & expressive eyes
+      ctx.fillStyle = outline;
+      ctx.fillRect(x - 4, y - 15 - bounce, 8, 7);
+      ctx.fillStyle = '#f7cba4';
+      ctx.fillRect(x - 3, y - 13 - bounce, 6, 4);
+      // Cute 1px eyes facing movement direction
+      ctx.fillStyle = '#26181e';
+      const ex = c.facing > 0 ? x : x - 2;
+      ctx.fillRect(ex - 1, y - 11 - bounce, 1, 1);
+      ctx.fillRect(ex + 1, y - 11 - bounce, 1, 1);
+
+      // Hair or pastoral straw hat (for every 3rd villager)
+      if (c.id % 3 === 0) {
+        ctx.fillStyle = '#d9a43d';
+        ctx.fillRect(x - 5, y - 14 - bounce, 10, 2);
+        ctx.fillStyle = '#f2cc6b';
+        ctx.fillRect(x - 3, y - 16 - bounce, 6, 2);
+        ctx.fillStyle = '#c44b3b';
+        ctx.fillRect(x - 3, y - 14 - bounce, 6, 1);
+      } else {
+        ctx.fillStyle = c.hair;
+        ctx.fillRect(x - 3, y - 14 - bounce, 6, 2);
+        ctx.fillRect(c.facing > 0 ? x - 3 : x + 2, y - 13 - bounce, 1, 2);
+      }
+
+      // Selected ring
+      if (this.selectedEntity && this.selectedEntity.type === 'citizen' && this.selectedEntity.id === c.id) {
+        ctx.strokeStyle = '#9be678';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - 6, y - 18, 12, 19);
+      }
+
+      // Thought bubble
+      if (c.bubble) {
+        ctx.fillStyle = 'rgba(255, 250, 235, 0.94)';
+        ctx.fillRect(x - 6, y - 27 - bounce, 12, 10);
+        ctx.strokeStyle = '#3d281a';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(x - 6, y - 27 - bounce, 12, 10);
+        ctx.font = '7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#1f140d';
+        ctx.fillText(c.bubble, x, y - 19.5 - bounce);
+      }
+    }
+
+    drawHoverOverlay(ctx) {
+      if (!this.hoverTile) return;
+      const { gx, gy } = this.hoverTile;
+      if (gx < 0 || gy < 0 || gx >= MAP_SIZE || gy >= MAP_SIZE) return;
+
+      if (this.mode === 'demolish') {
+        ctx.fillStyle = 'rgba(220, 68, 52, 0.35)';
+        ctx.fillRect(gx * TILE, gy * TILE, TILE, TILE);
+        ctx.strokeStyle = '#ff8a78';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(gx * TILE + 0.5, gy * TILE + 0.5, TILE - 1, TILE - 1);
+        return;
+      }
+
+      if (this.mode === 'build' && this.selectedBuildId) {
+        const def = BUILDINGS[this.selectedBuildId];
+        const check = this.canPlace(this.selectedBuildId, gx, gy);
+        const afford = this.canAfford(def.cost);
+        const ok = check.ok && afford;
+
+        // Aura circle preview
+        if (def.auraRadius) {
+          ctx.fillStyle = ok ? 'rgba(130, 224, 110, 0.12)' : 'rgba(235, 85, 70, 0.10)';
+          ctx.strokeStyle = ok ? 'rgba(155, 240, 120, 0.7)' : 'rgba(255, 120, 105, 0.6)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc((gx + def.w / 2) * TILE, (gy + def.h / 2) * TILE, def.auraRadius * TILE, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Ghost sprite
+        ctx.globalAlpha = 0.78;
+        if (def.isRoad) {
+          const src = def.isRoad === ROAD.BRIDGE ? this.atlas.roads.bridgeH : this.atlas.roads[def.isRoad][15];
+          ctx.drawImage(src, gx * TILE, gy * TILE);
+        } else {
+          const entry = this.atlas.buildings[this.selectedBuildId];
+          ctx.drawImage(entry.canvas, gx * TILE, gy * TILE - entry.extraTop);
+        }
+        ctx.globalAlpha = 1;
+
+        // Footprint tint
+        ctx.fillStyle = ok ? 'rgba(110, 224, 95, 0.25)' : 'rgba(230, 68, 52, 0.38)';
+        ctx.fillRect(gx * TILE, gy * TILE, def.w * TILE, def.h * TILE);
+        ctx.strokeStyle = ok ? '#a4f584' : '#ff7b6b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(gx * TILE + 0.5, gy * TILE + 0.5, def.w * TILE - 1, def.h * TILE - 1);
+
+        // Live Adjacency Combo Lines!
+        if (ok && !def.isRoad) {
+          const adj = this.evaluateAdjacency(this.selectedBuildId, gx, gy);
+          for (const lk of adj.links) {
+            ctx.strokeStyle = lk.pos ? '#ffe169' : '#ff7b6b';
+            ctx.lineWidth = 1.3;
+            ctx.setLineDash([3, 2]);
+            ctx.beginPath();
+            ctx.moveTo(lk.x1 * TILE, lk.y1 * TILE);
+            ctx.lineTo(lk.x2 * TILE, lk.y2 * TILE);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            const mx = ((lk.x1 + lk.x2) / 2) * TILE;
+            const my = ((lk.y1 + lk.y2) / 2) * TILE;
+            ctx.font = 'bold 7px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#1b110b';
+            ctx.fillRect(mx - 12, my - 6, 24, 9);
+            ctx.fillStyle = lk.pos ? '#ffe169' : '#ff9c8f';
+            ctx.fillText(lk.label, mx, my + 1);
+          }
+        }
+      }
+    }
+
+    getNightAlpha() {
+      // Bright day: 7..17 (0), Dusk: 17..20.5 (0..0.46), Night: 20.5..4.5 (0.46), Dawn: 4.5..7 (0.46..0)
+      const h = this.hour;
+      if (h >= 7 && h <= 17) return 0;
+      if (h > 17 && h < 20.5) return ((h - 17) / 3.5) * 0.48;
+      if (h >= 20.5 || h <= 4.5) return 0.48;
+      return ((7 - h) / 2.5) * 0.48;
+    }
+
+    drawLighting(ctx, minX, minY, maxX, maxY, nightAlpha) {
+      const h = this.hour;
+      // Warm sunset/sunrise glow
+      let tint = null;
+      if (h > 16.5 && h < 19.5) {
+        const t = 1 - Math.abs(h - 18) / 1.5;
+        tint = `rgba(235, 118, 52, ${(t * 0.22).toFixed(3)})`;
+      } else if (h > 5 && h < 7.5) {
+        const t = 1 - Math.abs(h - 6.25) / 1.25;
+        tint = `rgba(255, 185, 105, ${(t * 0.16).toFixed(3)})`;
+      }
+
+      const x0 = minX * TILE, y0 = minY * TILE;
+      const w = (maxX - minX + 1) * TILE, hPx = (maxY - minY + 1) * TILE;
+
+      if (tint) {
+        ctx.fillStyle = tint;
+        ctx.fillRect(x0, y0, w, hPx);
+      }
+
+      if (nightAlpha > 0.02) {
+        ctx.fillStyle = `rgba(14, 24, 52, ${nightAlpha.toFixed(3)})`;
+        ctx.fillRect(x0, y0, w, hPx);
+
+        // Warm lantern radial halos around lit buildings
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const b of this.buildings) {
+          if (b.type === 'farm' || b.type === 'well') continue;
+          if (b.x + b.w < minX - 2 || b.x > maxX + 2 || b.y + b.h < minY - 2 || b.y > maxY + 2) continue;
+          const bx = (b.x + b.w / 2) * TILE;
+          const by = (b.y + b.h / 2) * TILE;
+          const rad = (b.type === 'tavern' || b.type === 'belltower' || b.type === 'park') ? 44 : 26;
+          const grad = ctx.createRadialGradient(bx, by, 2, bx, by, rad);
+          grad.addColorStop(0, `rgba(255, 200, 90, ${(nightAlpha * 0.65).toFixed(2)})`);
+          grad.addColorStop(1, 'rgba(255, 180, 60, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(bx - rad, by - rad, rad * 2, rad * 2);
+        }
+        ctx.restore();
+      }
+    }
+
+    drawWeatherScreen(ctx, vw, vh, dpr) {
+      if (this.weather === 'clear') return;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const t = this.animTime;
+      if (this.weather === 'rain') {
+        ctx.strokeStyle = 'rgba(180, 220, 255, 0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < 90; i++) {
+          const rx = ((i * 97 + t * 220) % (vw + 80)) - 40;
+          const ry = ((i * 61 + t * 520) % (vh + 40)) - 20;
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 5, ry + 14);
+        }
+        ctx.stroke();
+      } else if (this.weather === 'snow') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        for (let i = 0; i < 85; i++) {
+          const sx = ((i * 83 + Math.sin(t + i) * 28 + t * 24) % (vw + 20) + vw + 20) % (vw + 20) - 10;
+          const sy = ((i * 53 + t * 58) % (vh + 20)) - 10;
+          const sz = (i % 3 === 0) ? 3 : 2;
+          ctx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
+        }
+      }
+      ctx.restore();
+    }
+
+    drawMinimap() {
+      const mctx = this.miniCtx;
+      const cell = this.miniCanvas.width / MAP_SIZE;
+      const pal = SEASONS[this.seasonIdx];
+      for (let y = 0; y < MAP_SIZE; y++) {
+        for (let x = 0; x < MAP_SIZE; x++) {
+          const t = this.terrain[y][x];
+          let col = pal.grass[0];
+          if (t === TERRAIN.WATER) col = pal.water[0];
+          else if (t === TERRAIN.FOREST) col = pal.treeA;
+          else if (t === TERRAIN.ROCK) col = '#7b818a';
+          else if (t === TERRAIN.FERTILE) col = pal.fertile[0];
+
+          if (this.road[y][x] > 0) col = this.road[y][x] === ROAD.STONE ? '#d4d0c7' : '#cfa672';
+          if (this.bGrid[y][x] > 0) {
+            const b = this.getBuildingById(this.bGrid[y][x]);
+            const cat = b ? BUILDINGS[b.type].cat : '';
+            col = cat === 'house' ? '#e36446' : cat === 'prod' ? '#f0c048' : cat === 'comm' ? '#ff9138' : '#7ae8c8';
+          }
+          mctx.fillStyle = col;
+          mctx.fillRect(x * cell, y * cell, Math.ceil(cell), Math.ceil(cell));
+        }
+      }
+      // Viewport rectangle
+      const dpr = window.devicePixelRatio || 1;
+      const vw = (this.canvas.width / dpr) / this.cam.zoom;
+      const vh = (this.canvas.height / dpr) / this.cam.zoom;
+      const rx = ((this.cam.x - vw / 2) / (MAP_SIZE * TILE)) * this.miniCanvas.width;
+      const ry = ((this.cam.y - vh / 2) / (MAP_SIZE * TILE)) * this.miniCanvas.height;
+      const rw = (vw / (MAP_SIZE * TILE)) * this.miniCanvas.width;
+      const rh = (vh / (MAP_SIZE * TILE)) * this.miniCanvas.height;
+      mctx.strokeStyle = '#ffffff';
+      mctx.lineWidth = 1.5;
+      mctx.strokeRect(rx, ry, rw, rh);
+    }
+
+    /* =========================================================================
+       8. UI, INSPECTOR & PERSISTENCE
+       ========================================================================= */
+    renderHudIcons() {
+      document.querySelectorAll('canvas.res-icon').forEach(el => {
+        const icon = this.atlas.icons[el.dataset.icon];
+        if (icon) {
+          const c = el.getContext('2d');
+          c.imageSmoothingEnabled = false;
+          c.clearRect(0, 0, 14, 14);
+          c.drawImage(icon, 0, 0);
+        }
+      });
+    }
+
+    refreshHud() {
+      document.getElementById('res-gold').textContent = Math.floor(this.res.gold);
+      document.getElementById('res-wood').textContent = Math.floor(this.res.wood);
+      document.getElementById('res-stone').textContent = Math.floor(this.res.stone);
+      document.getElementById('res-food').textContent = Math.floor(this.res.food);
+      document.getElementById('res-pop').textContent = `${this.citizens.length}/${this.popCap}`;
+      document.getElementById('res-happy').textContent = `${this.happiness}%`;
+
+      const setDelta = (id, val) => {
+        const el = document.getElementById(id);
+        el.textContent = (val >= 0 ? `+${val}` : `${val}`) + '/日';
+        el.className = 'res-delta ' + (val > 0 ? 'pos' : val < 0 ? 'neg' : 'flat');
+      };
+      setDelta('delta-gold', this.dailyDelta.gold);
+      setDelta('delta-wood', this.dailyDelta.wood);
+      setDelta('delta-stone', this.dailyDelta.stone);
+      setDelta('delta-food', this.dailyDelta.food);
+
+      const lvInfo = TOWN_LEVELS[this.townLv - 1];
+      document.getElementById('town-lv-badge').textContent = `Lv.${lvInfo.lv} ${lvInfo.title}`;
+      this.refreshClock();
+    }
+
+    refreshClock() {
+      const s = SEASONS[this.seasonIdx];
+      const sb = document.getElementById('season-badge');
+      sb.textContent = s.name;
+      sb.style.background = s.badgeBg;
+
+      const hh = String(Math.floor(this.hour)).padStart(2, '0');
+      const mm = String(Math.floor((this.hour % 1) * 60 / 15) * 15).padStart(2, '0');
+      document.getElementById('clock-text').textContent = `第${this.year}年 第${this.dayInSeason}日 ${hh}:${mm}`;
+
+      const wi = document.getElementById('weather-icon');
+      const isNight = this.hour >= 20 || this.hour < 5.5;
+      wi.textContent = this.weather === 'rain' ? '🌧️' : this.weather === 'snow' ? '❄️' : isNight ? '🌙' : '☀️';
+    }
+
+    refreshBuildDock() {
+      const catStrip = document.getElementById('cat-strip');
+      catStrip.innerHTML = '';
+      for (const cat of CATEGORIES) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-btn' + (this.activeCat === cat.id ? ' active' : '');
+        btn.textContent = cat.label;
+        btn.addEventListener('click', () => {
+          this.sfx.playClick();
+          this.activeCat = cat.id;
+          this.refreshBuildDock();
+        });
+        catStrip.appendChild(btn);
+      }
+
+      const cards = document.getElementById('build-cards');
+      cards.innerHTML = '';
+      for (const def of Object.values(BUILDINGS)) {
+        if (def.cat !== this.activeCat) continue;
+        const locked = def.unlockLv > this.townLv;
+        const afford = this.canAfford(def.cost);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'build-card'
+          + (this.mode === 'build' && this.selectedBuildId === def.id ? ' selected' : '')
+          + (locked ? ' locked' : '')
+          + (!afford && !locked ? ' unaffordable' : '');
+        btn.disabled = locked;
+        btn.title = def.desc;
+
+        const costStr = Object.entries(def.cost).map(([k, v]) =>
+          `${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : '石'}`
+        ).join(' ');
+
+        const top = document.createElement('div');
+        top.className = 'card-top';
+        const thumb = this.atlas.getThumbnail(def.id);
+        thumb.className = 'card-icon';
+        top.appendChild(thumb);
+
+        const meta = document.createElement('div');
+        meta.innerHTML = `<div class="card-name">${def.name}</div><div class="card-size">${def.w}×${def.h}</div>`;
+        top.appendChild(meta);
+        btn.appendChild(top);
+
+        const cEl = document.createElement('div');
+        cEl.className = 'card-cost';
+        cEl.textContent = costStr;
+        btn.appendChild(cEl);
+
+        const hEl = document.createElement('div');
+        hEl.className = 'card-hint';
+        hEl.textContent = def.popCap ? `人口 +${def.popCap}` : def.happyBonus ? `幸福 +${def.happyBonus}` : def.desc;
+        btn.appendChild(hEl);
+
+        if (locked) {
+          const lk = document.createElement('span');
+          lk.className = 'lock-tag';
+          lk.textContent = `Lv.${def.unlockLv}`;
+          btn.appendChild(lk);
+        }
+
+        btn.addEventListener('click', () => {
+          this.sfx.playClick();
+          this.setMode('build', def.id);
+        });
+        cards.appendChild(btn);
+      }
+    }
+
+    refreshQuests() {
+      const box = document.getElementById('quest-list');
+      const active = QUESTS.filter(q => !this.completedQuests.includes(q.id)).slice(0, 2);
+      if (active.length === 0) {
+        box.innerHTML = `<div class="quest-item"><div class="quest-title">👑 全部目標已達成！</div><div class="quest-desc">你已建成傳說中的像素田園樂土，歡迎繼續自由擴建！</div></div>`;
+        return;
+      }
+      box.innerHTML = active.map(q => {
+        const [cur, max] = q.progress(this);
+        const pct = Math.min(100, Math.round((cur / max) * 100));
+        const rew = Object.entries(q.reward).map(([k, v]) => `+${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : k === 'stone' ? '石' : '糧'}`).join(' ');
+        return `
+          <div class="quest-item">
+            <div class="quest-title"><span>${q.title}</span><span>${cur}/${max}</span></div>
+            <div class="quest-desc">${q.desc}</div>
+            <div class="quest-bar"><div class="quest-bar-fill" style="width:${pct}%"></div></div>
+            <div class="quest-reward"><span>獎勵：${rew}</span></div>
+          </div>`;
+      }).join('');
+    }
+
+    refreshInspector() {
+      const panel = document.getElementById('inspector');
+      if (!this.selectedEntity) {
+        panel.classList.remove('visible');
+        return;
+      }
+
+      if (this.selectedEntity.type === 'building') {
+        const b = this.getBuildingById(this.selectedEntity.id);
+        if (!b) { this.selectedEntity = null; panel.classList.remove('visible'); return; }
+        const def = BUILDINGS[b.type];
+        const prodEntries = Object.entries(def.prod || {}).map(([k, v]) => {
+          const eff = v > 0 ? Math.round(v * b.comboMult * 10) / 10 : v;
+          const label = k === 'gold' ? '金幣' : k === 'wood' ? '木材' : k === 'stone' ? '石材' : '糧食';
+          return `<div class="insp-row"><span>每日${label}</span><strong>${eff > 0 ? '+' : ''}${eff}</strong></div>`;
+        }).join('');
+
+        const comboHtml = b.combos.length
+          ? b.combos.map(c => `<span class="combo-chip ${c.pos ? 'pos' : 'neg'}">${c.text}</span>`).join('')
+          : '<span style="color:#b8a388;font-size:11px;">尚未觸發相性加成（鋪路或鄰近設施可提升效率）</span>';
+
+        panel.innerHTML = `
+          <div class="insp-header">
+            <div id="insp-thumb-slot"></div>
+            <div style="flex:1;min-width:0;">
+              <div class="insp-title">${def.name}</div>
+              <div class="insp-sub">座標 (${b.x}, ${b.y}) ・ 效率倍率 ${Math.round(b.comboMult * 100)}%</div>
+            </div>
+            <button id="insp-close" type="button" class="px-btn" style="padding:2px 6px;">✕</button>
+          </div>
+          <p style="margin:6px 0 0;color:#d6c5ab;font-size:11.5px;">${def.desc}</p>
+          <div class="insp-section">
+            ${def.popCap ? `<div class="insp-row"><span>提供人口上限</span><strong>+${def.popCap} 人</strong></div>` : ''}
+            ${def.jobs ? `<div class="insp-row"><span>配置人力</span><strong>${b.workers}/${def.jobs} 人</strong></div>` : ''}
+            ${def.happyBonus ? `<div class="insp-row"><span>幸福度貢獻</span><strong>+${def.happyBonus}%</strong></div>` : ''}
+            ${prodEntries}
+          </div>
+          <div class="insp-section">
+            <div style="font-weight:700;color:var(--gold);margin-bottom:4px;">✨ 鄰近相性加成</div>
+            <div>${comboHtml}</div>
+          </div>
+          <div class="insp-actions">
+            <button id="insp-demolish" type="button" class="px-btn warn">🪓 拆除（返還 50%）</button>
+          </div>
+        `;
+        const thumb = this.atlas.getThumbnail(b.type);
+        thumb.className = 'insp-thumb';
+        panel.querySelector('#insp-thumb-slot').appendChild(thumb);
+        panel.querySelector('#insp-close').addEventListener('click', () => { this.selectedEntity = null; this.refreshInspector(); });
+        panel.querySelector('#insp-demolish').addEventListener('click', () => { this.tryDemolishAt(b.x, b.y); });
+        panel.classList.add('visible');
+      } else if (this.selectedEntity.type === 'citizen') {
+        const c = this.citizens.find(x => x.id === this.selectedEntity.id);
+        if (!c) { this.selectedEntity = null; panel.classList.remove('visible'); return; }
+        const stateNames = {
+          idle: '散步發呆中', commuting: '通勤上班中', working: '辛勤工作生產',
+          visiting: '前往街區逛街', relaxing: '開心休閒中', going_home: '踏上返家歸途',
+          resting: '在家休息', strolling: '欣賞田園風光'
+        };
+        panel.innerHTML = `
+          <div class="insp-header">
+            <div style="width:36px;height:36px;background:#263621;border:2px solid #140c07;display:flex;align-items:center;justify-content:center;font-size:20px;">🧑‍🌾</div>
+            <div style="flex:1;">
+              <div class="insp-title">居民：${c.name}</div>
+              <div class="insp-sub">${stateNames[c.state] || '活動中'}</div>
+            </div>
+            <button id="insp-close" type="button" class="px-btn" style="padding:2px 6px;">✕</button>
+          </div>
+          <div class="insp-section">
+            <div class="insp-row"><span>心情狀態</span><strong>${this.happiness >= 75 ? '😊 非常開心' : this.happiness >= 55 ? '🙂 安居樂業' : '😟 需要關心'}</strong></div>
+            <div class="insp-row"><span>目前位置</span><strong>(${Math.floor(c.x)}, ${Math.floor(c.y)})</strong></div>
+          </div>
+          <div class="insp-actions">
+            <button id="insp-focus-c" type="button" class="px-btn active">🎯 鏡頭跟隨定位</button>
+          </div>
+        `;
+        panel.querySelector('#insp-close').addEventListener('click', () => { this.selectedEntity = null; this.refreshInspector(); });
+        panel.querySelector('#insp-focus-c').addEventListener('click', () => {
+          this.cam.x = c.x * TILE;
+          this.cam.y = c.y * TILE;
+          this.drawMinimap();
+        });
+        panel.classList.add('visible');
+      }
+    }
+
+    openStatsDialog() {
+      const nextLv = TOWN_LEVELS[this.townLv] || null;
+      const body = document.getElementById('stats-dialog-body');
+      body.innerHTML = `
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-label">城鎮評級</div><div class="stat-num">Lv.${this.townLv} ${TOWN_LEVELS[this.townLv - 1].title}</div></div>
+          <div class="stat-card"><div class="stat-label">累計天數</div><div class="stat-num">第 ${this.totalDays} 天</div></div>
+          <div class="stat-card"><div class="stat-label">建築總數 / 道路格數</div><div class="stat-num">${this.buildings.length} 棟 / ${this.countRoads()} 格</div></div>
+          <div class="stat-card"><div class="stat-label">居民人數 / 幸福度</div><div class="stat-num">${this.citizens.length} 人 / ${this.happiness}%</div></div>
+        </div>
+        ${nextLv ? `
+          <div class="stat-card" style="margin-bottom:12px;">
+            <div class="stat-label">下一等級目標：Lv.${nextLv.lv}【${nextLv.title}】</div>
+            <div style="margin-top:4px;font-weight:700;">
+              人口 ≥ ${nextLv.pop} 人（目前 ${this.citizens.length}） ・ 幸福度 ≥ ${nextLv.happy}%（目前 ${this.happiness}%）${nextLv.bell ? ' ・ 建有城鎮鐘樓' : ''}
+            </div>
+          </div>` : `<div class="stat-card" style="margin-bottom:12px;"><strong>👑 恭喜！你已達成最高城鎮評級「傳說樂土」！</strong></div>`}
+        <h2 style="margin:0 0 6px;font-size:14px;">🌿 田園相性秘訣</h2>
+        <ul style="margin:0 0 12px;padding-left:18px;line-height:1.6;">
+          <li><strong>小麥農田</strong>：建在肥沃河岸 +30%，在<strong>風車磨坊</strong>範圍內再 +40%！</li>
+          <li><strong>石窯麵包坊</strong>：緊鄰農田或風車 +35%，周圍住宅越多客源越旺。</li>
+          <li><strong>住宅</strong>：鄰近<strong>石造水井</strong>、<strong>噴泉公園</strong>、<strong>旅人酒館</strong>大幅加稅收與幸福；避免緊鄰採石場。</li>
+          <li><strong>道路與木橋</strong>：建築旁鋪設道路效率 +10%，且石磚路可讓居民移速提升 80%！</li>
+        </ul>
+        <h2 style="margin:0 0 6px;font-size:14px;">⌨️ 操作快捷鍵</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;">
+          <span><span class="kbd">WASD</span> / 拖曳移動地圖</span>
+          <span><span class="kbd">滾輪</span> 縮放鏡頭</span>
+          <span><span class="kbd">Space</span> 暫停/繼續</span>
+          <span><span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 調速</span>
+          <span><span class="kbd">X</span> 拆除 / 砍樹</span>
+          <span><span class="kbd">Esc</span> / 右鍵取消建造</span>
+          <span><span class="kbd">C</span> 回到小鎮中心</span>
+        </div>
+      `;
+      document.getElementById('stats-dialog').showModal();
+    }
+
+    setMode(mode, buildId = null) {
+      this.mode = mode;
+      this.selectedBuildId = buildId;
+      this.canvas.classList.remove('mode-build', 'mode-demolish');
+      if (mode === 'build') this.canvas.classList.add('mode-build');
+      else if (mode === 'demolish') this.canvas.classList.add('mode-demolish');
+
+      document.getElementById('tool-inspect').classList.toggle('active', mode === 'inspect');
+      document.getElementById('tool-demolish').classList.toggle('active', mode === 'demolish');
+      this.refreshBuildDock();
+    }
+
+    setSpeed(spd) {
+      this.speed = spd;
+      [0, 1, 2, 4].forEach(s => {
+        const el = document.getElementById(`spd-${s}`);
+        if (el) el.classList.toggle('active', s === spd);
+      });
+    }
+
+    showToast(msg) {
+      const stack = document.getElementById('toast-stack');
+      const div = document.createElement('div');
+      div.className = 'toast';
+      div.textContent = msg;
+      stack.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => div.remove(), 260);
+      }, 3200);
+    }
+
+    /* ---------- Save / Load Serialization ---------- */
+    serialize() {
+      return JSON.stringify({
+        v: 1,
+        seed: this.seed,
+        res: this.res,
+        townLv: this.townLv,
+        eventHappyBoost: this.eventHappyBoost,
+        year: this.year,
+        seasonIdx: this.seasonIdx,
+        dayInSeason: this.dayInSeason,
+        totalDays: this.totalDays,
+        hour: this.hour,
+        weather: this.weather,
+        completedQuests: this.completedQuests,
+        nextId: this.nextId,
+        terrain: this.terrain.map(r => Array.from(r)),
+        terrainVar: this.terrainVar.map(r => Array.from(r)),
+        road: this.road.map(r => Array.from(r)),
+        buildings: this.buildings.map(b => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, growth: b.growth })),
+        citizenCount: this.citizens.length
+      });
+    }
+
+    deserialize(jsonStr) {
+      const data = JSON.parse(jsonStr);
+      if (!data || data.v !== 1 || !Array.isArray(data.terrain) || data.terrain.length !== MAP_SIZE) {
+        throw new Error('存檔格式無效');
+      }
+      this.seed = data.seed || 1;
+      this.res = { gold: 300, wood: 40, stone: 20, food: 40, ...data.res };
+      this.townLv = data.townLv || 1;
+      this.eventHappyBoost = data.eventHappyBoost || 0;
+      this.year = data.year || 1;
+      this.seasonIdx = data.seasonIdx || 0;
+      this.dayInSeason = data.dayInSeason || 1;
+      this.totalDays = data.totalDays || 1;
+      this.hour = typeof data.hour === 'number' ? data.hour : 8;
+      this.weather = data.weather || 'clear';
+      this.completedQuests = Array.isArray(data.completedQuests) ? data.completedQuests : [];
+      this.nextId = data.nextId || 1;
+
+      this.terrain = data.terrain.map(r => Uint8Array.from(r));
+      this.terrainVar = data.terrainVar.map(r => Uint8Array.from(r));
+      this.road = data.road.map(r => Uint8Array.from(r));
+      this.bGrid = Array.from({ length: MAP_SIZE }, () => new Int32Array(MAP_SIZE));
+      this.buildings = [];
+      for (const b of (data.buildings || [])) {
+        if (!BUILDINGS[b.type]) continue;
+        const nb = { ...b, workers: 0, comboMult: 1, combos: [] };
+        this.buildings.push(nb);
+        for (let dy = 0; dy < nb.h; dy++) {
+          for (let dx = 0; dx < nb.w; dx++) {
+            this.bGrid[nb.y + dy][nb.x + dx] = nb.id;
+          }
+        }
+      }
+      this.citizens = [];
+      this.nextCitizenId = 1;
+      const count = Math.max(2, Math.min(120, data.citizenCount || 4));
+      for (let i = 0; i < count; i++) this.spawnCitizen();
+
+      this.atlas.buildSeason(this.seasonIdx);
+      this.recomputeTownMetrics();
+      this.selectedEntity = null;
+      this.cam.x = (MAP_SIZE * TILE) / 2;
+      this.cam.y = (MAP_SIZE * TILE) / 2;
+      return true;
+    }
+
+    saveToStorage(silent = false) {
+      try {
+        localStorage.setItem(SAVE_KEY, this.serialize());
+        if (!silent) this.showToast('💾 已儲存城鎮進度！');
+      } catch (e) {
+        if (!silent) this.showToast('⚠️ 瀏覽器不允許寫入 localStorage，請改用 JSON 匯出。');
+      }
+    }
+
+    loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return false;
+        return this.deserialize(raw);
+      } catch {
+        return false;
+      }
+    }
+
+    /* =========================================================================
+       9. UI & INPUT BINDING
+       ========================================================================= */
+    initUI() {
+      [0, 1, 2, 4].forEach(s => {
+        document.getElementById(`spd-${s}`).addEventListener('click', () => {
+          this.sfx.playClick();
+          this.setSpeed(s);
+        });
+      });
+
+      document.getElementById('tool-inspect').addEventListener('click', () => {
+        this.sfx.playClick();
+        this.setMode('inspect');
+      });
+
+      document.getElementById('tool-demolish').addEventListener('click', () => {
+        this.sfx.playClick();
+        this.setMode('demolish');
+      });
+
+      document.getElementById('btn-sfx').addEventListener('click', (e) => {
+        this.sfx.sfxOn = !this.sfx.sfxOn;
+        e.currentTarget.textContent = this.sfx.sfxOn ? '🔊' : '🔇';
+        e.currentTarget.classList.toggle('active', this.sfx.sfxOn);
+        if (this.sfx.sfxOn) this.sfx.playClick();
+      });
+
+      document.getElementById('btn-bgm').addEventListener('click', (e) => {
+        const on = this.sfx.toggleBgm();
+        e.currentTarget.textContent = on ? '🎵 開' : '🎵 關';
+        e.currentTarget.classList.toggle('active', on);
+      });
+
+      document.getElementById('btn-toggle-quest').addEventListener('click', (e) => {
+        const box = document.getElementById('quest-box');
+        box.classList.toggle('collapsed');
+        e.currentTarget.textContent = box.classList.contains('collapsed') ? '展開' : '收合';
+      });
+
+      document.getElementById('btn-stats').addEventListener('click', () => {
+        this.sfx.playClick();
+        this.openStatsDialog();
+      });
+
+      document.getElementById('btn-save').addEventListener('click', () => {
+        this.sfx.playClick();
+        document.getElementById('save-json-box').value = '';
+        document.getElementById('save-dialog').showModal();
+      });
+
+      // Save dialog actions
+      document.getElementById('act-save-now').addEventListener('click', () => {
+        this.sfx.playCoin();
+        this.saveToStorage(false);
+      });
+
+      document.getElementById('act-export-json').addEventListener('click', () => {
+        const box = document.getElementById('save-json-box');
+        box.value = this.serialize();
+        box.select();
+        this.sfx.playClick();
+        this.showToast('📤 已產生 JSON 存檔字串！');
+      });
+
+      document.getElementById('act-download-json').addEventListener('click', () => {
+        const blob = new Blob([this.serialize()], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pixeltown-y${this.year}-d${this.totalDays}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.sfx.playCoin();
+      });
+
+      document.getElementById('act-import-json').addEventListener('click', () => {
+        const raw = document.getElementById('save-json-box').value.trim();
+        if (!raw) { this.showToast('請先貼上存檔 JSON 字串'); return; }
+        try {
+          this.deserialize(raw);
+          this.saveToStorage(true);
+          this.refreshHud();
+          this.refreshBuildDock();
+          this.refreshQuests();
+          this.refreshInspector();
+          this.drawMinimap();
+          document.getElementById('save-dialog').close();
+          this.sfx.playLevelUp();
+          this.showToast('📥 存檔匯入成功！');
+        } catch (err) {
+          this.sfx.playError();
+          this.showToast('❌ 匯入失敗：存檔內容格式錯誤');
+        }
+      });
+
+      document.getElementById('act-new-map').addEventListener('click', () => {
+        this.newWorld(Math.floor(Math.random() * 999999) + 1);
+        this.saveToStorage(true);
+        this.refreshHud();
+        this.refreshBuildDock();
+        this.refreshQuests();
+        this.refreshInspector();
+        document.getElementById('save-dialog').close();
+        this.sfx.playLevelUp();
+        this.showToast('🌱 已開闢全新的田園山谷！');
+      });
+
+      // Zoom & center controls
+      document.getElementById('btn-zoom-in').addEventListener('click', () => this.zoomBy(1.2));
+      document.getElementById('btn-zoom-out').addEventListener('click', () => this.zoomBy(1 / 1.2));
+      document.getElementById('btn-center').addEventListener('click', () => {
+        this.cam.x = (MAP_SIZE * TILE) / 2;
+        this.cam.y = (MAP_SIZE * TILE) / 2;
+        this.drawMinimap();
+      });
+
+      // Fallback light-dismiss for browsers without native dialog closedby="any"
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e, d) => {
+          const r = d.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        for (const d of document.querySelectorAll('dialog[closedby="any"]')) {
+          let pressedOut = false;
+          d.addEventListener('pointerdown', e => { pressedOut = outside(e, d); });
+          d.addEventListener('pointerup', e => { if (pressedOut && outside(e, d)) d.close(); });
+        }
+      }
+    }
+
+    zoomBy(factor, pivotClientX = null, pivotClientY = null) {
+      const rect = this.canvas.getBoundingClientRect();
+      const px = pivotClientX !== null ? pivotClientX - rect.left : rect.width / 2;
+      const py = pivotClientY !== null ? pivotClientY - rect.top : rect.height / 2;
+      const before = this.screenToWorld(px, py);
+      this.cam.zoom = Math.max(0.85, Math.min(3.2, this.cam.zoom * factor));
+      const after = this.screenToWorld(px, py);
+      this.cam.x += before.x - after.x;
+      this.cam.y += before.y - after.y;
+      this.clampCamera();
+      this.drawMinimap();
+    }
+
+    clampCamera() {
+      const max = MAP_SIZE * TILE;
+      this.cam.x = Math.max(0, Math.min(max, this.cam.x));
+      this.cam.y = Math.max(0, Math.min(max, this.cam.y));
+    }
+
+    bindInputs() {
+      window.addEventListener('resize', () => this.resize());
+
+      this.canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+      this.canvas.addEventListener('pointerdown', (e) => {
+        this.canvas.setPointerCapture(e.pointerId);
+        const rect = this.canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+        const w = this.screenToWorld(sx, sy);
+        const t = this.worldToTile(w.x, w.y);
+        this.hoverTile = t;
+        this.pointerMoved = false;
+
+        // Right click cancels build/demolish mode or pans
+        if (e.button === 2) {
+          if (this.mode !== 'inspect') {
+            this.setMode('inspect');
+            this.sfx.playClick();
+          } else {
+            this.isPanning = true;
+            this.panStart = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y };
+            this.canvas.classList.add('dragging');
+          }
+          return;
+        }
+
+        // Middle button always pans
+        if (e.button === 1) {
+          this.isPanning = true;
+          this.panStart = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y };
+          this.canvas.classList.add('dragging');
+          return;
+        }
+
+        // Left button
+        if (this.mode === 'build' && this.selectedBuildId) {
+          this.tryPlaceAt(t.gx, t.gy);
+          if (BUILDINGS[this.selectedBuildId].dragPaint) this.isPainting = true;
+        } else if (this.mode === 'demolish') {
+          this.tryDemolishAt(t.gx, t.gy);
+          this.isPainting = true;
+        } else {
+          // Inspect mode: prepare pan, or click-select on pointerup if not dragged
+          this.isPanning = true;
+          this.panStart = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y };
+        }
+      });
+
+      this.canvas.addEventListener('pointermove', (e) => {
+        const rect = this.canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+        const w = this.screenToWorld(sx, sy);
+        const t = this.worldToTile(w.x, w.y);
+        this.hoverTile = t;
+
+        if (this.isPanning && this.panStart) {
+          const dx = e.clientX - this.panStart.x;
+          const dy = e.clientY - this.panStart.y;
+          if (Math.hypot(dx, dy) > 4) {
+            this.pointerMoved = true;
+            this.canvas.classList.add('dragging');
+          }
+          this.cam.x = this.panStart.cx - dx / this.cam.zoom;
+          this.cam.y = this.panStart.cy - dy / this.cam.zoom;
+          this.clampCamera();
+          this.drawMinimap();
+        } else if (this.isPainting) {
+          if (this.mode === 'build' && this.selectedBuildId && BUILDINGS[this.selectedBuildId].dragPaint) {
+            this.tryPlaceAt(t.gx, t.gy);
+          } else if (this.mode === 'demolish') {
+            this.tryDemolishAt(t.gx, t.gy);
+          }
+        }
+      });
+
+      this.canvas.addEventListener('pointerup', (e) => {
+        const wasPan = this.isPanning;
+        this.isPanning = false;
+        this.isPainting = false;
+        this.canvas.classList.remove('dragging');
+
+        if (wasPan && !this.pointerMoved && e.button === 0 && this.mode === 'inspect') {
+          const rect = this.canvas.getBoundingClientRect();
+          const w = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+          this.inspectAt(w.x, w.y);
+        }
+      });
+
+      this.canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+        this.zoomBy(factor, e.clientX, e.clientY);
+      }, { passive: false });
+
+      // Minimap click/drag jump
+      let miniDrag = false;
+      const jumpMini = (e) => {
+        const rect = this.miniCanvas.getBoundingClientRect();
+        const rx = (e.clientX - rect.left) / rect.width;
+        const ry = (e.clientY - rect.top) / rect.height;
+        this.cam.x = Math.max(0, Math.min(MAP_SIZE * TILE, rx * MAP_SIZE * TILE));
+        this.cam.y = Math.max(0, Math.min(MAP_SIZE * TILE, ry * MAP_SIZE * TILE));
+        this.drawMinimap();
+      };
+      this.miniCanvas.addEventListener('pointerdown', e => { miniDrag = true; jumpMini(e); });
+      window.addEventListener('pointermove', e => { if (miniDrag) jumpMini(e); });
+      window.addEventListener('pointerup', () => { miniDrag = false; });
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (document.querySelector('dialog[open]') || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+        const k = e.key.toLowerCase();
+        this.keys.add(k);
+        if (k === ' ') { e.preventDefault(); this.setSpeed(this.speed === 0 ? 1 : 0); }
+        else if (k === '1') this.setSpeed(1);
+        else if (k === '2') this.setSpeed(2);
+        else if (k === '3') this.setSpeed(4);
+        else if (k === 'x') this.setMode('demolish');
+        else if (k === 'escape') { this.setMode('inspect'); this.selectedEntity = null; this.refreshInspector(); }
+        else if (k === 'c') { this.cam.x = (MAP_SIZE * TILE) / 2; this.cam.y = (MAP_SIZE * TILE) / 2; this.drawMinimap(); }
+        else if (k === '=' || k === '+') this.zoomBy(1.2);
+        else if (k === '-') this.zoomBy(1 / 1.2);
+      });
+
+      window.addEventListener('keyup', (e) => {
+        this.keys.delete(e.key.toLowerCase());
+      });
+    }
+
+    inspectAt(wx, wy) {
+      // Check citizen click first
+      for (const c of this.citizens) {
+        const cx = c.x * TILE, cy = c.y * TILE - 6;
+        if (Math.hypot(wx - cx, wy - cy) < 10) {
+          this.selectedEntity = { type: 'citizen', id: c.id };
+          this.sfx.playClick();
+          this.refreshInspector();
+          return;
+        }
+      }
+      // Check building tile
+      const { gx, gy } = this.worldToTile(wx, wy);
+      if (gx >= 0 && gy >= 0 && gx < MAP_SIZE && gy < MAP_SIZE) {
+        const bId = this.bGrid[gy][gx];
+        if (bId > 0) {
+          this.selectedEntity = { type: 'building', id: bId };
+          this.sfx.playClick();
+          this.refreshInspector();
+          return;
+        }
+      }
+      this.selectedEntity = null;
+      this.refreshInspector();
+    }
+
+    resize() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+      this.syncHudOffset();
+      this.drawMinimap();
+    }
+
+    loop(now) {
+      if (this.lastFrame === null) this.lastFrame = now;
+      const dt = Math.max(0, Math.min(0.1, (now - this.lastFrame) / 1000));
+      this.lastFrame = now;
+      this.animTime += dt;
+
+      // Keyboard camera panning
+      const panSpd = (260 / this.cam.zoom) * dt;
+      let moved = false;
+      if (this.keys.has('w') || this.keys.has('arrowup')) { this.cam.y -= panSpd; moved = true; }
+      if (this.keys.has('s') || this.keys.has('arrowdown')) { this.cam.y += panSpd; moved = true; }
+      if (this.keys.has('a') || this.keys.has('arrowleft')) { this.cam.x -= panSpd; moved = true; }
+      if (this.keys.has('d') || this.keys.has('arrowright')) { this.cam.x += panSpd; moved = true; }
+      if (moved) {
+        this.clampCamera();
+        this.drawMinimap();
+      }
+
+      this.stepSimulation(dt);
+      this.updateParticles(dt);
+      this.render();
+
+      requestAnimationFrame((t) => this.loop(t));
+    }
+  }
+
+  window.pixelTown = new PixelTownGame();
+})();
+</script>
+</body>
+</html>
