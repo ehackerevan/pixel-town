@@ -1235,7 +1235,7 @@
     }
 
     tone(freq, dur, type = 'triangle', vol = 0.08, delay = 0, slideTo = null) {
-      if (!this.sfxOn) return;
+      if (!this.sfxOn || document.hidden) return;
       const ctx = this.ensure();
       if (!ctx) return;
       const now = ctx.currentTime + delay;
@@ -1249,6 +1249,9 @@
       gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
+      osc.onended = () => {
+        try { osc.disconnect(); gain.disconnect(); } catch {}
+      };
       osc.start(now);
       osc.stop(now + dur + 0.02);
     }
@@ -1307,7 +1310,7 @@
         261.63, 0, 196, 0, 261.63, 0, 0, 0
       ];
       this.bgmTimer = setInterval(() => {
-        if (!this.bgmOn || !this.ctx || this.ctx.state !== 'running') return;
+        if (!this.bgmOn || document.hidden || !this.ctx || this.ctx.state !== 'running') return;
         const m = melody[this.bgmStep % melody.length];
         const b = bass[this.bgmStep % bass.length];
         const now = this.ctx.currentTime;
@@ -1321,6 +1324,9 @@
           gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
           osc.connect(gain);
           gain.connect(this.ctx.destination);
+          osc.onended = () => {
+            try { osc.disconnect(); gain.disconnect(); } catch {}
+          };
           osc.start(now);
           osc.stop(now + dur + 0.03);
         };
@@ -1406,6 +1412,15 @@
     ctx.putImageData(img, 0, 0);
   }
 
+  function disposeCanvas(c) {
+    if (!c) return;
+    if (Array.isArray(c)) {
+      for (const item of c) disposeCanvas(item);
+      return;
+    }
+    if (c.width !== undefined) { c.width = 0; c.height = 0; }
+  }
+
   class SpriteAtlas {
     constructor() {
       this.seasonIdx = -1;
@@ -1414,13 +1429,22 @@
       this.buildings = {};
       this.nightLights = {};
       this.icons = {};
+      this.thumbUrls = {};
+      this.glowSprites = {};
       this.buildSeason(0);
       this.buildStaticBuildings();
       this.buildHudIcons();
+      this.buildGlowSprites();
     }
 
     buildSeason(seasonIdx) {
       if (this.seasonIdx === seasonIdx) return;
+      // Release old season GPU/bitmap backing stores immediately
+      disposeCanvas(this.terrain.grass);
+      disposeCanvas(this.terrain.fertile);
+      disposeCanvas(this.terrain.water);
+      disposeCanvas(this.terrain.trees);
+      disposeCanvas(this.terrain.rock);
       this.seasonIdx = seasonIdx;
       const pal = SEASONS[seasonIdx];
 
@@ -2091,7 +2115,24 @@
       });
     }
 
-    getThumbnail(id) {
+    buildGlowSprites() {
+      const makeGlow = (rad) => {
+        const size = rad * 2;
+        const [c, ctx] = makeCanvas(size, size);
+        const grad = ctx.createRadialGradient(rad, rad, 2, rad, rad, rad);
+        grad.addColorStop(0, 'rgba(255, 204, 96, 1)');
+        grad.addColorStop(0.55, 'rgba(255, 188, 72, 0.42)');
+        grad.addColorStop(1, 'rgba(255, 180, 60, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        return c;
+      };
+      this.glowSprites.small = makeGlow(26);
+      this.glowSprites.large = makeGlow(44);
+    }
+
+    getThumbnailUrl(id) {
+      if (this.thumbUrls[id]) return this.thumbUrls[id];
       const def = BUILDINGS[id];
       const [c, ctx] = makeCanvas(32, 32);
       if (def.isRoad) {
@@ -2105,7 +2146,10 @@
         const dh = Math.round(src.height * scale);
         ctx.drawImage(src, Math.round((32 - dw) / 2), Math.round((32 - dh) / 2), dw, dh);
       }
-      return c;
+      const url = c.toDataURL('image/png');
+      disposeCanvas(c);
+      this.thumbUrls[id] = url;
+      return url;
     }
   }
 
@@ -2143,20 +2187,23 @@
   }
 
   /* =========================================================================
-     5. WEIGHTED A* PATHFINDING
+     5. WEIGHTED A* PATHFINDING (REUSABLE TYPED-ARRAY BUFFERS)
      ========================================================================= */
+  const _pfCameFrom = new Int32Array(MAP_SIZE * MAP_SIZE);
+  const _pfGScore = new Float32Array(MAP_SIZE * MAP_SIZE);
+  const _pfClosed = new Uint8Array(MAP_SIZE * MAP_SIZE);
+  const _pfDirs = [[1,0],[-1,0],[0,1],[0,-1]];
+
   function findPath(game, sx, sy, tx, ty) {
     if (sx === tx && sy === ty) return [{ x: tx, y: ty }];
-    const inBounds = (x, y) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
     const key = (x, y) => y * MAP_SIZE + x;
     const open = [{ x: sx, y: sy, g: 0, f: Math.abs(tx - sx) + Math.abs(ty - sy) }];
-    const cameFrom = new Int32Array(MAP_SIZE * MAP_SIZE).fill(-1);
-    const gScore = new Float32Array(MAP_SIZE * MAP_SIZE).fill(1e9);
-    gScore[key(sx, sy)] = 0;
-    const closed = new Uint8Array(MAP_SIZE * MAP_SIZE);
+    _pfCameFrom.fill(-1);
+    _pfGScore.fill(1e9);
+    _pfClosed.fill(0);
+    _pfGScore[key(sx, sy)] = 0;
 
     let iter = 0;
-    const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
     while (open.length > 0 && iter++ < 520) {
       let bestIdx = 0;
       for (let i = 1; i < open.length; i++) {
@@ -2164,25 +2211,25 @@
       }
       const cur = open.splice(bestIdx, 1)[0];
       const ck = key(cur.x, cur.y);
-      if (closed[ck]) continue;
-      closed[ck] = 1;
+      if (_pfClosed[ck]) continue;
+      _pfClosed[ck] = 1;
 
       if (cur.x === tx && cur.y === ty) {
         const path = [];
         let k = ck;
         while (k !== -1 && k !== key(sx, sy)) {
           path.push({ x: k % MAP_SIZE, y: Math.floor(k / MAP_SIZE) });
-          k = cameFrom[k];
+          k = _pfCameFrom[k];
         }
         path.reverse();
         return path;
       }
 
-      for (const [dx, dy] of dirs) {
-        const nx = cur.x + dx, ny = cur.y + dy;
-        if (!inBounds(nx, ny)) continue;
+      for (let d = 0; d < 4; d++) {
+        const nx = cur.x + _pfDirs[d][0], ny = cur.y + _pfDirs[d][1];
+        if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE) continue;
         const nk = key(nx, ny);
-        if (closed[nk]) continue;
+        if (_pfClosed[nk]) continue;
         const t = game.terrain[ny][nx];
         const r = game.road[ny][nx];
         // Cannot walk on water unless bridge
@@ -2196,9 +2243,9 @@
         else if (t === TERRAIN.ROCK && !isTarget) stepCost = 4.0;
 
         const ng = cur.g + stepCost;
-        if (ng < gScore[nk]) {
-          gScore[nk] = ng;
-          cameFrom[nk] = ck;
+        if (ng < _pfGScore[nk]) {
+          _pfGScore[nk] = ng;
+          _pfCameFrom[nk] = ck;
           const h = (Math.abs(tx - nx) + Math.abs(ty - ny)) * 0.45;
           open.push({ x: nx, y: ny, g: ng, f: ng + h });
         }
@@ -2216,9 +2263,22 @@
       this.sfx = new SoundFX();
 
       this.canvas = document.getElementById('game-canvas');
-      this.ctx = this.canvas.getContext('2d');
+      this.ctx = this.canvas.getContext('2d', { alpha: false });
       this.miniCanvas = document.getElementById('minimap-canvas');
       this.miniCtx = this.miniCanvas.getContext('2d');
+      const [mb, mbCtx] = makeCanvas(this.miniCanvas.width, this.miniCanvas.height);
+      this.miniBuf = mb;
+      this.miniBufCtx = mbCtx;
+      this.miniDirty = true;
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Reusable pools & indexes (avoid per-frame GC churn)
+      this.buildingMap = new Map();
+      this._drawPool = [];
+      this._drawList = [];
+      this._dockBuiltKey = '';
+      this._dockCardEls = [];
+      this._catBtnEls = {};
 
       // Camera
       this.cam = { x: (MAP_SIZE * TILE) / 2, y: (MAP_SIZE * TILE) / 2, zoom: 1.85 };
@@ -2265,9 +2325,15 @@
       // Observe top-bar height so side panels never overlap wrapped HUD
       const topBar = document.getElementById('top-bar');
       if (topBar && typeof ResizeObserver !== 'undefined') {
-        new ResizeObserver(() => this.syncHudOffset()).observe(topBar);
+        this._resizeObserver = new ResizeObserver(() => this.syncHudOffset());
+        this._resizeObserver.observe(topBar);
       }
       this.syncHudOffset();
+
+      // Pause frame deltas cleanly while tab is hidden
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) this.lastFrame = null;
+      });
 
       // Main loop (first frame seeds lastFrame to prevent negative dt)
       this.lastFrame = null;
@@ -2291,6 +2357,7 @@
       this.road = [];
       this.bGrid = [];
       this.buildings = [];
+      this.buildingMap.clear();
       this.citizens = [];
       this.particles = [];
       this.floaters = [];
@@ -2401,6 +2468,7 @@
       this.cam.x = (mid - 1) * TILE;
       this.cam.y = mid * TILE;
       this.cam.zoom = 1.85;
+      this.miniDirty = true;
       this.drawMinimap();
     }
 
@@ -2417,6 +2485,7 @@
         combos: []
       };
       this.buildings.push(b);
+      this.buildingMap.set(b.id, b);
       for (let dy = 0; dy < def.h; dy++) {
         for (let dx = 0; dx < def.w; dx++) {
           this.bGrid[gy + dy][gx + dx] = b.id;
@@ -2425,6 +2494,7 @@
           }
         }
       }
+      this.miniDirty = true;
       return b;
     }
 
@@ -2443,7 +2513,7 @@
     }
 
     getBuildingById(id) {
-      return this.buildings.find(b => b.id === id) || null;
+      return this.buildingMap.get(id) || null;
     }
 
     /* ---------- Placement Validation & Adjacency Combos ---------- */
@@ -2708,6 +2778,7 @@
       this.checkQuests();
       this.refreshHud();
       this.refreshBuildDock();
+      this.miniDirty = true;
       this.drawMinimap();
       return true;
     }
@@ -2726,6 +2797,7 @@
             }
           }
           this.buildings.splice(idx, 1);
+          this.buildingMap.delete(bId);
           // 50% refund
           const refundParts = [];
           for (const [k, v] of Object.entries(def.cost || {})) {
@@ -2747,6 +2819,7 @@
           this.recomputeTownMetrics();
           this.refreshHud();
           this.refreshBuildDock();
+          this.miniDirty = true;
           this.drawMinimap();
           return true;
         }
@@ -2757,6 +2830,7 @@
         this.spawnBurst((gx + 0.5) * TILE, (gy + 0.5) * TILE, '#b5a895', 5);
         this.recomputeTownMetrics();
         this.refreshHud();
+        this.miniDirty = true;
         this.drawMinimap();
         return true;
       } else if (this.terrain[gy][gx] === TERRAIN.FOREST) {
@@ -2768,6 +2842,7 @@
         this.addFloater((gx + 0.5) * TILE, gy * TILE, '+3木材', '#d4a672');
         this.recomputeTownMetrics();
         this.refreshHud();
+        this.miniDirty = true;
         this.drawMinimap();
         return true;
       }
@@ -2849,6 +2924,7 @@
 
     /* ---------- Citizens AI ---------- */
     spawnCitizen() {
+      if (this.citizens.length >= 72) return null;
       const houses = this.buildings.filter(b => BUILDINGS[b.type].cat === 'house');
       const home = houses.length ? houses[Math.floor(Math.random() * houses.length)] : null;
       const sx = home ? home.x + 0.5 : MAP_SIZE / 2;
@@ -3107,6 +3183,7 @@
         if (this.seasonIdx === 0) this.year++;
         this.atlas.buildSeason(this.seasonIdx);
         this.showToast(`🌿 季節更替：迎來第 ${this.year} 年【${SEASONS[this.seasonIdx].name}季】`);
+        this.miniDirty = true;
         this.drawMinimap();
       }
 
@@ -3194,7 +3271,9 @@
 
     /* ---------- Particles & Floating Text ---------- */
     spawnBurst(wx, wy, color, count = 8) {
+      if (document.hidden) return;
       for (let i = 0; i < count; i++) {
+        if (this.particles.length >= 140) break;
         const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
         const spd = 16 + Math.random() * 28;
         this.particles.push({
@@ -3207,15 +3286,17 @@
     }
 
     addFloater(wx, wy, text, color) {
+      if (document.hidden) return;
+      if (this.floaters.length >= 30) this.floaters.shift();
       this.floaters.push({ x: wx, y: wy, text, color, life: 1.5 });
     }
 
     updateParticles(dt) {
-      // Chimney smoke from cottages, manors, bakeries, taverns
-      if (Math.random() < dt * 7) {
-        const smokers = this.buildings.filter(b => ['cottage', 'manor', 'bakery', 'tavern'].includes(b.type));
-        if (smokers.length) {
-          const b = smokers[Math.floor(Math.random() * smokers.length)];
+      if (document.hidden) return;
+      // Chimney smoke from cottages, manors, bakeries, taverns (capped at 140 particles)
+      if (this.particles.length < 140 && Math.random() < dt * 7 && this.buildings.length > 0) {
+        const b = this.buildings[Math.floor(Math.random() * this.buildings.length)];
+        if (b.type === 'cottage' || b.type === 'manor' || b.type === 'bakery' || b.type === 'tavern') {
           const sx = (b.x + b.w * 0.72) * TILE;
           const sy = b.y * TILE - 4;
           this.particles.push({
@@ -3228,22 +3309,24 @@
 
       // Ambient spring petals / summer fireflies
       const isNight = this.hour >= 20 || this.hour < 5;
-      if (this.seasonIdx === 0 && Math.random() < dt * 4) {
-        this.particles.push({
-          kind: 'petal',
-          x: this.cam.x + (Math.random() - 0.5) * 420,
-          y: this.cam.y - 220,
-          vx: 14 + Math.random() * 12, vy: 18 + Math.random() * 10,
-          life: 4.5, maxLife: 4.5, size: 2, color: '#f7b6c8'
-        });
-      } else if (this.seasonIdx === 1 && isNight && Math.random() < dt * 5) {
-        this.particles.push({
-          kind: 'firefly',
-          x: this.cam.x + (Math.random() - 0.5) * 440,
-          y: this.cam.y + (Math.random() - 0.5) * 320,
-          vx: (Math.random() - 0.5) * 14, vy: (Math.random() - 0.5) * 14,
-          life: 2.5, maxLife: 2.5, size: 2, color: '#e6ff75'
-        });
+      if (this.particles.length < 140) {
+        if (this.seasonIdx === 0 && Math.random() < dt * 4) {
+          this.particles.push({
+            kind: 'petal',
+            x: this.cam.x + (Math.random() - 0.5) * 420,
+            y: this.cam.y - 220,
+            vx: 14 + Math.random() * 12, vy: 18 + Math.random() * 10,
+            life: 4.5, maxLife: 4.5, size: 2, color: '#f7b6c8'
+          });
+        } else if (this.seasonIdx === 1 && isNight && Math.random() < dt * 5) {
+          this.particles.push({
+            kind: 'firefly',
+            x: this.cam.x + (Math.random() - 0.5) * 440,
+            y: this.cam.y + (Math.random() - 0.5) * 320,
+            vx: (Math.random() - 0.5) * 14, vy: (Math.random() - 0.5) * 14,
+            life: 2.5, maxLife: 2.5, size: 2, color: '#e6ff75'
+          });
+        }
       }
 
       for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -3285,7 +3368,7 @@
 
     render() {
       const ctx = this.ctx;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = this.dpr;
       const vw = this.canvas.width / dpr;
       const vh = this.canvas.height / dpr;
 
@@ -3379,45 +3462,59 @@
         ctx.stroke();
       }
 
-      // 2. Collect Y-Sorted Drawables (Trees, Rocks, Buildings, Citizens)
-      const drawList = [];
+      // 2. Collect Y-Sorted Drawables using reusable pool (zero per-frame allocations)
+      const drawList = this._drawList;
+      drawList.length = 0;
+      let poolIdx = 0;
+      const pushDraw = (sortY, kind, x, y, v, ref) => {
+        let item = this._drawPool[poolIdx];
+        if (!item) {
+          item = { sortY: 0, kind: 0, x: 0, y: 0, v: 0, ref: null };
+          this._drawPool[poolIdx] = item;
+        }
+        item.sortY = sortY; item.kind = kind; item.x = x; item.y = y; item.v = v; item.ref = ref;
+        drawList.push(item);
+        poolIdx++;
+      };
 
       for (let y = minY; y <= maxY; y++) {
         for (let x = minX; x <= maxX; x++) {
           const t = this.terrain[y][x];
           if (t === TERRAIN.FOREST) {
-            drawList.push({ sortY: (y + 0.9) * TILE, kind: 'tree', x, y, v: this.terrainVar[y][x] % 2 });
+            pushDraw((y + 0.9) * TILE, 1, x, y, this.terrainVar[y][x] % 2, null);
           } else if (t === TERRAIN.ROCK) {
-            drawList.push({ sortY: (y + 0.85) * TILE, kind: 'rock', x, y });
+            pushDraw((y + 0.85) * TILE, 2, x, y, 0, null);
           }
         }
       }
 
       for (const b of this.buildings) {
         if (b.x + b.w < minX || b.x > maxX || b.y + b.h < minY || b.y > maxY) continue;
-        drawList.push({ sortY: (b.y + b.h) * TILE, kind: 'building', b });
+        pushDraw((b.y + b.h) * TILE, 3, 0, 0, 0, b);
       }
 
       for (const c of this.citizens) {
         if (c.x < minX - 1 || c.x > maxX + 1 || c.y < minY - 1 || c.y > maxY + 1) continue;
-        drawList.push({ sortY: c.y * TILE + 2, kind: 'citizen', c });
+        pushDraw(c.y * TILE + 2, 4, 0, 0, 0, c);
       }
 
       drawList.sort((a, b) => a.sortY - b.sortY);
 
       const nightAlpha = this.getNightAlpha();
 
-      for (const item of drawList) {
-        if (item.kind === 'tree') {
+      for (let i = 0; i < drawList.length; i++) {
+        const item = drawList[i];
+        if (item.kind === 1) {
           const leafFrame = ((Math.floor(this.animTime * 1.4 + item.x * 0.7 + item.y * 0.5) % 2) + 2) % 2;
           ctx.drawImage(this.atlas.terrain.trees[item.v][leafFrame], item.x * TILE, item.y * TILE - 8);
-        } else if (item.kind === 'rock') {
+        } else if (item.kind === 2) {
           ctx.drawImage(this.atlas.terrain.rock, item.x * TILE, item.y * TILE);
-        } else if (item.kind === 'building') {
-          this.drawBuilding(ctx, item.b, nightAlpha);
-        } else if (item.kind === 'citizen') {
-          this.drawCitizen(ctx, item.c);
+        } else if (item.kind === 3) {
+          this.drawBuilding(ctx, item.ref, nightAlpha);
+        } else {
+          this.drawCitizen(ctx, item.ref);
         }
+        item.ref = null; // drop entity reference immediately so demolished objects GC cleanly
       }
 
       // 3. Particles
@@ -3703,20 +3800,21 @@
         ctx.fillStyle = `rgba(14, 24, 52, ${nightAlpha.toFixed(3)})`;
         ctx.fillRect(x0, y0, w, hPx);
 
-        // Warm lantern radial halos around lit buildings
+        // Warm lantern radial halos using pre-baked glow sprites (zero per-frame gradient allocations)
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(0.85, nightAlpha * 0.72);
+        const gsSmall = this.atlas.glowSprites.small;
+        const gsLarge = this.atlas.glowSprites.large;
         for (const b of this.buildings) {
           if (b.type === 'farm' || b.type === 'well') continue;
           if (b.x + b.w < minX - 2 || b.x > maxX + 2 || b.y + b.h < minY - 2 || b.y > maxY + 2) continue;
           const bx = (b.x + b.w / 2) * TILE;
           const by = (b.y + b.h / 2) * TILE;
-          const rad = (b.type === 'tavern' || b.type === 'belltower' || b.type === 'park') ? 44 : 26;
-          const grad = ctx.createRadialGradient(bx, by, 2, bx, by, rad);
-          grad.addColorStop(0, `rgba(255, 200, 90, ${(nightAlpha * 0.65).toFixed(2)})`);
-          grad.addColorStop(1, 'rgba(255, 180, 60, 0)');
-          ctx.fillStyle = grad;
-          ctx.fillRect(bx - rad, by - rad, rad * 2, rad * 2);
+          const isLarge = b.type === 'tavern' || b.type === 'belltower' || b.type === 'park';
+          const spr = isLarge ? gsLarge : gsSmall;
+          const rad = isLarge ? 44 : 26;
+          ctx.drawImage(spr, bx - rad, by - rad);
         }
         ctx.restore();
       }
@@ -3752,29 +3850,35 @@
 
     drawMinimap() {
       const mctx = this.miniCtx;
-      const cell = this.miniCanvas.width / MAP_SIZE;
-      const pal = SEASONS[this.seasonIdx];
-      for (let y = 0; y < MAP_SIZE; y++) {
-        for (let x = 0; x < MAP_SIZE; x++) {
-          const t = this.terrain[y][x];
-          let col = pal.grass[0];
-          if (t === TERRAIN.WATER) col = pal.water[0];
-          else if (t === TERRAIN.FOREST) col = pal.treeA;
-          else if (t === TERRAIN.ROCK) col = '#7b818a';
-          else if (t === TERRAIN.FERTILE) col = pal.fertile[0];
+      if (this.miniDirty) {
+        const bctx = this.miniBufCtx;
+        const cell = this.miniBuf.width / MAP_SIZE;
+        const pal = SEASONS[this.seasonIdx];
+        for (let y = 0; y < MAP_SIZE; y++) {
+          for (let x = 0; x < MAP_SIZE; x++) {
+            const t = this.terrain[y][x];
+            let col = pal.grass[0];
+            if (t === TERRAIN.WATER) col = pal.water[0];
+            else if (t === TERRAIN.FOREST) col = pal.treeA;
+            else if (t === TERRAIN.ROCK) col = '#7b818a';
+            else if (t === TERRAIN.FERTILE) col = pal.fertile[0];
 
-          if (this.road[y][x] > 0) col = this.road[y][x] === ROAD.STONE ? '#d4d0c7' : '#cfa672';
-          if (this.bGrid[y][x] > 0) {
-            const b = this.getBuildingById(this.bGrid[y][x]);
-            const cat = b ? BUILDINGS[b.type].cat : '';
-            col = cat === 'house' ? '#e36446' : cat === 'prod' ? '#f0c048' : cat === 'comm' ? '#ff9138' : '#7ae8c8';
+            if (this.road[y][x] > 0) col = this.road[y][x] === ROAD.STONE ? '#d4d0c7' : '#cfa672';
+            if (this.bGrid[y][x] > 0) {
+              const b = this.getBuildingById(this.bGrid[y][x]);
+              const cat = b ? BUILDINGS[b.type].cat : '';
+              col = cat === 'house' ? '#e36446' : cat === 'prod' ? '#f0c048' : cat === 'comm' ? '#ff9138' : '#7ae8c8';
+            }
+            bctx.fillStyle = col;
+            bctx.fillRect(x * cell, y * cell, Math.ceil(cell), Math.ceil(cell));
           }
-          mctx.fillStyle = col;
-          mctx.fillRect(x * cell, y * cell, Math.ceil(cell), Math.ceil(cell));
         }
+        this.miniDirty = false;
       }
+      mctx.drawImage(this.miniBuf, 0, 0);
+
       // Viewport rectangle
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = this.dpr;
       const vw = (this.canvas.width / dpr) / this.cam.zoom;
       const vh = (this.canvas.height / dpr) / this.cam.zoom;
       const rx = ((this.cam.x - vw / 2) / (MAP_SIZE * TILE)) * this.miniCanvas.width;
@@ -3841,72 +3945,93 @@
 
     refreshBuildDock() {
       const catStrip = document.getElementById('cat-strip');
-      catStrip.innerHTML = '';
+      // Build category tabs once, then toggle active class in place
+      if (catStrip.childElementCount === 0) {
+        for (const cat of CATEGORIES) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-btn';
+          btn.textContent = cat.label;
+          btn.addEventListener('click', () => {
+            this.sfx.playClick();
+            this.activeCat = cat.id;
+            this.refreshBuildDock();
+          });
+          catStrip.appendChild(btn);
+          this._catBtnEls[cat.id] = btn;
+        }
+      }
       for (const cat of CATEGORIES) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'px-btn' + (this.activeCat === cat.id ? ' active' : '');
-        btn.textContent = cat.label;
-        btn.addEventListener('click', () => {
-          this.sfx.playClick();
-          this.activeCat = cat.id;
-          this.refreshBuildDock();
-        });
-        catStrip.appendChild(btn);
+        this._catBtnEls[cat.id].classList.toggle('active', this.activeCat === cat.id);
       }
 
+      const dockKey = `${this.activeCat}:${this.townLv}`;
       const cards = document.getElementById('build-cards');
-      cards.innerHTML = '';
-      for (const def of Object.values(BUILDINGS)) {
-        if (def.cat !== this.activeCat) continue;
-        const locked = def.unlockLv > this.townLv;
-        const afford = this.canAfford(def.cost);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'build-card'
-          + (this.mode === 'build' && this.selectedBuildId === def.id ? ' selected' : '')
-          + (locked ? ' locked' : '')
-          + (!afford && !locked ? ' unaffordable' : '');
-        btn.disabled = locked;
-        btn.title = def.desc;
+      // Only rebuild cards when switching category or unlocking a new town level
+      if (this._dockBuiltKey !== dockKey) {
+        this._dockBuiltKey = dockKey;
+        this._dockCardEls = [];
+        cards.innerHTML = '';
+        for (const def of Object.values(BUILDINGS)) {
+          if (def.cat !== this.activeCat) continue;
+          const locked = def.unlockLv > this.townLv;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'build-card' + (locked ? ' locked' : '');
+          btn.disabled = locked;
+          btn.title = def.desc;
 
-        const costStr = Object.entries(def.cost).map(([k, v]) =>
-          `${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : '石'}`
-        ).join(' ');
+          const costStr = Object.entries(def.cost).map(([k, v]) =>
+            `${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : '石'}`
+          ).join(' ');
 
-        const top = document.createElement('div');
-        top.className = 'card-top';
-        const thumb = this.atlas.getThumbnail(def.id);
-        thumb.className = 'card-icon';
-        top.appendChild(thumb);
+          const top = document.createElement('div');
+          top.className = 'card-top';
+          const img = document.createElement('img');
+          img.src = this.atlas.getThumbnailUrl(def.id);
+          img.alt = def.name;
+          img.width = 28;
+          img.height = 28;
+          img.className = 'card-icon';
+          top.appendChild(img);
 
-        const meta = document.createElement('div');
-        meta.innerHTML = `<div class="card-name">${def.name}</div><div class="card-size">${def.w}×${def.h}</div>`;
-        top.appendChild(meta);
-        btn.appendChild(top);
+          const meta = document.createElement('div');
+          meta.innerHTML = `<div class="card-name">${def.name}</div><div class="card-size">${def.w}×${def.h}</div>`;
+          top.appendChild(meta);
+          btn.appendChild(top);
 
-        const cEl = document.createElement('div');
-        cEl.className = 'card-cost';
-        cEl.textContent = costStr;
-        btn.appendChild(cEl);
+          const cEl = document.createElement('div');
+          cEl.className = 'card-cost';
+          cEl.textContent = costStr;
+          btn.appendChild(cEl);
 
-        const hEl = document.createElement('div');
-        hEl.className = 'card-hint';
-        hEl.textContent = def.popCap ? `人口 +${def.popCap}` : def.happyBonus ? `幸福 +${def.happyBonus}` : def.desc;
-        btn.appendChild(hEl);
+          const hEl = document.createElement('div');
+          hEl.className = 'card-hint';
+          hEl.textContent = def.popCap ? `人口 +${def.popCap}` : def.happyBonus ? `幸福 +${def.happyBonus}` : def.desc;
+          btn.appendChild(hEl);
 
-        if (locked) {
-          const lk = document.createElement('span');
-          lk.className = 'lock-tag';
-          lk.textContent = `Lv.${def.unlockLv}`;
-          btn.appendChild(lk);
+          if (locked) {
+            const lk = document.createElement('span');
+            lk.className = 'lock-tag';
+            lk.textContent = `Lv.${def.unlockLv}`;
+            btn.appendChild(lk);
+          }
+
+          btn.addEventListener('click', () => {
+            this.sfx.playClick();
+            this.setMode('build', def.id);
+          });
+          cards.appendChild(btn);
+          this._dockCardEls.push({ btn, def, locked });
         }
+      }
 
-        btn.addEventListener('click', () => {
-          this.sfx.playClick();
-          this.setMode('build', def.id);
-        });
-        cards.appendChild(btn);
+      // Fast in-place state update (zero DOM/canvas churn on resource ticks)
+      for (const entry of this._dockCardEls) {
+        const isSel = this.mode === 'build' && this.selectedBuildId === entry.def.id;
+        const afford = this.canAfford(entry.def.cost);
+        entry.btn.classList.toggle('selected', isSel);
+        entry.btn.classList.toggle('unaffordable', !afford && !entry.locked);
       }
     }
 
@@ -3954,7 +4079,7 @@
 
         panel.innerHTML = `
           <div class="insp-header">
-            <div id="insp-thumb-slot"></div>
+            <img class="insp-thumb" src="${this.atlas.getThumbnailUrl(b.type)}" alt="${def.name}" width="40" height="40" />
             <div style="flex:1;min-width:0;">
               <div class="insp-title">${def.name}</div>
               <div class="insp-sub">座標 (${b.x}, ${b.y}) ・ 效率倍率 ${Math.round(b.comboMult * 100)}%</div>
@@ -3976,9 +4101,6 @@
             <button id="insp-demolish" type="button" class="px-btn warn">🪓 拆除（返還 50%）</button>
           </div>
         `;
-        const thumb = this.atlas.getThumbnail(b.type);
-        thumb.className = 'insp-thumb';
-        panel.querySelector('#insp-thumb-slot').appendChild(thumb);
         panel.querySelector('#insp-close').addEventListener('click', () => { this.selectedEntity = null; this.refreshInspector(); });
         panel.querySelector('#insp-demolish').addEventListener('click', () => { this.tryDemolishAt(b.x, b.y); });
         panel.classList.add('visible');
@@ -4077,11 +4199,13 @@
 
     showToast(msg) {
       const stack = document.getElementById('toast-stack');
+      while (stack.childElementCount >= 3) stack.firstElementChild.remove();
       const div = document.createElement('div');
       div.className = 'toast';
       div.textContent = msg;
       stack.appendChild(div);
       setTimeout(() => {
+        if (!div.isConnected) return;
         div.style.opacity = '0';
         div.style.transition = 'opacity 0.25s ease';
         setTimeout(() => div.remove(), 260);
@@ -4135,10 +4259,12 @@
       this.road = data.road.map(r => Uint8Array.from(r));
       this.bGrid = Array.from({ length: MAP_SIZE }, () => new Int32Array(MAP_SIZE));
       this.buildings = [];
+      this.buildingMap.clear();
       for (const b of (data.buildings || [])) {
         if (!BUILDINGS[b.type]) continue;
         const nb = { ...b, workers: 0, comboMult: 1, combos: [] };
         this.buildings.push(nb);
+        this.buildingMap.set(nb.id, nb);
         for (let dy = 0; dy < nb.h; dy++) {
           for (let dx = 0; dx < nb.w; dx++) {
             this.bGrid[nb.y + dy][nb.x + dx] = nb.id;
@@ -4147,12 +4273,13 @@
       }
       this.citizens = [];
       this.nextCitizenId = 1;
-      const count = Math.max(2, Math.min(120, data.citizenCount || 4));
+      const count = Math.max(2, Math.min(72, data.citizenCount || 4));
       for (let i = 0; i < count; i++) this.spawnCitizen();
 
       this.atlas.buildSeason(this.seasonIdx);
       this.recomputeTownMetrics();
       this.selectedEntity = null;
+      this.miniDirty = true;
       this.cam.x = (MAP_SIZE * TILE) / 2;
       this.cam.y = (MAP_SIZE * TILE) / 2;
       return true;
@@ -4484,16 +4611,21 @@
     }
 
     resize() {
-      const dpr = window.devicePixelRatio || 1;
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = window.innerWidth;
       const h = window.innerHeight;
-      this.canvas.width = Math.round(w * dpr);
-      this.canvas.height = Math.round(h * dpr);
+      this.canvas.width = Math.round(w * this.dpr);
+      this.canvas.height = Math.round(h * this.dpr);
       this.syncHudOffset();
       this.drawMinimap();
     }
 
     loop(now) {
+      if (document.hidden) {
+        this.lastFrame = null;
+        requestAnimationFrame((t) => this.loop(t));
+        return;
+      }
       if (this.lastFrame === null) this.lastFrame = now;
       const dt = Math.max(0, Math.min(0.1, (now - this.lastFrame) / 1000));
       this.lastFrame = now;
