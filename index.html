@@ -750,10 +750,11 @@
         <form method="dialog"><button class="wood-btn" value="close" aria-label="關閉">✕</button></form>
       </div>
       <div class="modal-body parchment-plate">
-        <p style="margin:0 0 10px;">每 30 秒自動儲存至瀏覽器。可手動匯出 JSON 備份，或生成全新田園河谷。</p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        <p style="margin:0 0 8px;">每 30 秒自動儲存至瀏覽器（<strong>存檔格式 v4</strong>・向下相容舊版並保留未來擴充欄位）。可手動匯出 JSON 備份，或生成全新田園河谷。</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
           <button id="act-save-now" type="button" class="wood-btn active" autofocus>💾 立即存檔</button>
           <button id="act-export-json" type="button" class="wood-btn brass">📤 匯出 JSON</button>
+          <button id="act-restore-backup" type="button" class="wood-btn" title="還原升級前或上次保留的自動備份">⏪ 還原備份</button>
           <button id="act-new-map" type="button" class="wood-btn warn">🌱 生成新地圖</button>
         </div>
         <label for="save-json-box" style="display:block;font-weight:800;margin-bottom:4px;">存檔 JSON 字串：</label>
@@ -783,6 +784,93 @@
   const HH = ISO_H / 2;
   const WATER_DROP = 9; // Rich recessed riverbank depth
   const SAVE_KEY = 'pixeltown_storybook_iso_v4';
+  const SAVE_BACKUP_KEY = 'pixeltown_storybook_iso_backup';
+  const LEGACY_SAVE_KEYS = ['pixeltown_storybook_iso_v3', 'pixeltown_storybook_iso_v2', 'pixeltown_storybook_iso_v1', 'pixeltown_save_v1'];
+  const SAVE_SCHEMA_VERSION = 4;
+
+  // Registry of top-level & building keys handled natively by this schema version.
+  // Any unrecognized keys from future versions are preserved losslessly on save/load.
+  const KNOWN_SAVE_KEYS = new Set([
+    'v', 'schemaVersion', 'savedAt', 'mapSize', 'seed', 'res', 'townLv', 'eventHappyBoost',
+    'townName', 'festivalYearSeason', 'festivalsHeld', 'commissionsDone', 'activeCommissionIdx',
+    'year', 'seasonIdx', 'dayInSeason', 'totalDays', 'hour', 'weather', 'completedQuests', 'nextId',
+    'discoveredDistricts', 'wishesFulfilled', 'tradesCompleted',
+    'terrain', 'terrainVar', 'road', 'resAmt', 'resStage', 'resTimer', 'fishShoals',
+    'buildings', 'citizenCount', 'ext'
+  ]);
+  const KNOWN_BUILDING_KEYS = new Set(['id', 'type', 'x', 'y', 'w', 'h', 'level', 'growth']);
+
+  // Sequential schema migrations: to add future breaking/structural changes, bump SAVE_SCHEMA_VERSION
+  // and append a pure function keyed by the previous version number.
+  const SAVE_MIGRATIONS = {
+    1: (d) => {
+      if (!Array.isArray(d.discoveredDistricts)) d.discoveredDistricts = [];
+      if (typeof d.wishesFulfilled !== 'number') d.wishesFulfilled = 0;
+      if (typeof d.tradesCompleted !== 'number') d.tradesCompleted = 0;
+      d.schemaVersion = 2;
+      return d;
+    },
+    2: (d) => {
+      if (Array.isArray(d.buildings)) {
+        d.buildings = d.buildings.map(b => ({ ...b, level: b.level || 1 }));
+      }
+      d.schemaVersion = 3;
+      return d;
+    },
+    3: (d) => {
+      if (typeof d.townName !== 'string' || !d.townName.trim()) d.townName = '像素微鎮';
+      if (typeof d.festivalYearSeason !== 'string') d.festivalYearSeason = '';
+      if (typeof d.festivalsHeld !== 'number') d.festivalsHeld = 0;
+      if (typeof d.commissionsDone !== 'number') d.commissionsDone = 0;
+      if (typeof d.activeCommissionIdx !== 'number') d.activeCommissionIdx = 0;
+      if (typeof d.mapSize !== 'number') d.mapSize = Array.isArray(d.terrain) ? d.terrain.length : MAP_SIZE;
+      if (!d.ext || typeof d.ext !== 'object') d.ext = {};
+      d.schemaVersion = 4;
+      return d;
+    },
+  };
+
+  function migrateSaveData(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.terrain) || raw.terrain.length < 8) {
+      throw new Error('存檔缺少有效地形資料');
+    }
+    let data = { ...raw };
+    const origVer = Number(data.schemaVersion ?? data.v ?? 1);
+    let ver = Number.isFinite(origVer) && origVer >= 1 ? Math.floor(origVer) : 1;
+    let migrated = false;
+    while (ver < SAVE_SCHEMA_VERSION) {
+      const fn = SAVE_MIGRATIONS[ver];
+      if (typeof fn === 'function') {
+        data = fn(data);
+        migrated = true;
+      }
+      ver++;
+      data.schemaVersion = ver;
+    }
+    return { data, fromVersion: origVer, migrated, isNewerSchema: origVer > SAVE_SCHEMA_VERSION };
+  }
+
+  function normalizeGrid2D(src, targetSize, fillVal = 0) {
+    const out = Array.from({ length: targetSize }, () => new Uint8Array(targetSize).fill(fillVal));
+    if (!Array.isArray(src) || src.length === 0) return out;
+    const srcH = src.length;
+    const srcW = Array.isArray(src[0]) ? src[0].length : 0;
+    const offY = Math.floor((targetSize - srcH) / 2);
+    const offX = Math.floor((targetSize - srcW) / 2);
+    for (let y = 0; y < srcH; y++) {
+      const row = src[y];
+      if (!Array.isArray(row)) continue;
+      const ty = y + offY;
+      if (ty < 0 || ty >= targetSize) continue;
+      for (let x = 0; x < row.length; x++) {
+        const tx = x + offX;
+        if (tx < 0 || tx >= targetSize) continue;
+        const v = Number(row[x]);
+        out[ty][tx] = Number.isFinite(v) ? Math.max(0, Math.min(255, Math.floor(v))) : fillVal;
+      }
+    }
+    return out;
+  }
 
   const TERRAIN = { GRASS: 0, WATER: 1, FOREST: 2, ROCK: 3, FERTILE: 4 };
   const ROAD = { NONE: 0, DIRT: 1, STONE: 2, BRIDGE: 3 };
@@ -2512,6 +2600,7 @@
       this.festivalYearSeason = ''; this.festivalActiveTimer = 0; this.festivalsHeld = 0;
       this.commissionsDone = 0; this.activeCommissionIdx = 0;
       this.ledger = { gold: [], wood: [], stone: [], food: [] };
+      this.saveExt = {}; this.saveUnknownFields = {}; this.unknownBuildings = [];
       this.refreshUndoButton?.();
 
       this.res = { gold: 450, wood: 80, stone: 42, food: 85 };
@@ -5249,92 +5338,204 @@
     }
 
     serialize() {
-      return JSON.stringify({
-        v: 3, seed: this.seed, res: this.res, townLv: this.townLv, eventHappyBoost: this.eventHappyBoost,
+      const base = {
+        ...(this.saveUnknownFields || {}),
+        v: 3,
+        schemaVersion: SAVE_SCHEMA_VERSION,
+        savedAt: new Date().toISOString(),
+        mapSize: MAP_SIZE,
+        seed: this.seed,
+        res: { ...this.res },
+        townLv: this.townLv,
+        eventHappyBoost: this.eventHappyBoost,
         townName: this.townName || '像素微鎮',
-        festivalYearSeason: this.festivalYearSeason || '', festivalsHeld: this.festivalsHeld || 0,
-        commissionsDone: this.commissionsDone || 0, activeCommissionIdx: this.activeCommissionIdx || 0,
+        festivalYearSeason: this.festivalYearSeason || '',
+        festivalsHeld: this.festivalsHeld || 0,
+        commissionsDone: this.commissionsDone || 0,
+        activeCommissionIdx: this.activeCommissionIdx || 0,
         year: this.year, seasonIdx: this.seasonIdx, dayInSeason: this.dayInSeason, totalDays: this.totalDays,
         hour: this.hour, weather: this.weather, completedQuests: this.completedQuests, nextId: this.nextId,
         discoveredDistricts: this.discoveredDistricts, wishesFulfilled: this.wishesFulfilled, tradesCompleted: this.tradesCompleted,
-        terrain: this.terrain.map(r => Array.from(r)), terrainVar: this.terrainVar.map(r => Array.from(r)),
+        terrain: this.terrain.map(r => Array.from(r)),
+        terrainVar: this.terrainVar.map(r => Array.from(r)),
         road: this.road.map(r => Array.from(r)),
         resAmt: Array.from(this.resAmt),
         resStage: Array.from(this.resStage),
         resTimer: Array.from(this.resTimer, v => Math.round(v)),
         fishShoals: this.fishShoals.map(s => ({ gx: s.gx, gy: s.gy, amt: s.amt, max: s.max, resting: !!s.resting, timer: Math.round(s.timer || 0), phase: s.phase || 0 })),
-        buildings: this.buildings.map(b => ({ id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, level: b.level || 1, growth: b.growth })),
-        citizenCount: this.citizens.length
-      });
+        buildings: [
+          ...this.buildings.map(b => ({
+            ...(b._extra || {}),
+            id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, level: b.level || 1, growth: b.growth
+          })),
+          ...(this.unknownBuildings || [])
+        ],
+        citizenCount: this.citizens.length,
+        ext: { ...(this.saveExt || {}) }
+      };
+      return JSON.stringify(base);
     }
 
     deserialize(jsonStr) {
-      const data = JSON.parse(jsonStr);
-      if (!data || data.v !== 3 || !Array.isArray(data.terrain) || data.terrain.length !== MAP_SIZE) throw new Error('格式不符');
-      this.seed = data.seed || 1; this.res = { gold: 450, wood: 80, stone: 42, food: 85, ...data.res };
-      this.townLv = data.townLv || 1; this.eventHappyBoost = data.eventHappyBoost || 0;
+      const parsed = JSON.parse(jsonStr);
+      const { data, fromVersion, migrated, isNewerSchema } = migrateSaveData(parsed);
+
+      // Preserve any unrecognized top-level keys & ext bag from future versions losslessly
+      this.saveUnknownFields = {};
+      for (const [k, val] of Object.entries(data)) {
+        if (!KNOWN_SAVE_KEYS.has(k)) this.saveUnknownFields[k] = val;
+      }
+      this.saveExt = (data.ext && typeof data.ext === 'object' && !Array.isArray(data.ext)) ? { ...data.ext } : {};
+
+      const num = (v, fallback, min = -Infinity, max = Infinity) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+      };
+      this.seed = Math.floor(num(data.seed, 1, 1));
+      const mergedRes = { gold: 450, wood: 80, stone: 42, food: 85 };
+      if (data.res && typeof data.res === 'object') {
+        for (const [rk, rv] of Object.entries(data.res)) {
+          if (Number.isFinite(Number(rv))) mergedRes[rk] = Math.max(0, Number(rv));
+        }
+      }
+      this.res = mergedRes;
+      this.townLv = Math.floor(num(data.townLv, 1, 1, TOWN_LEVELS.length));
+      this.eventHappyBoost = num(data.eventHappyBoost, 0, -50, 50);
       this.townName = (typeof data.townName === 'string' && data.townName.trim()) ? data.townName.trim().slice(0, 14) : '像素微鎮';
       this.festivalYearSeason = typeof data.festivalYearSeason === 'string' ? data.festivalYearSeason : '';
       this.festivalActiveTimer = 0;
-      this.festivalsHeld = data.festivalsHeld || 0;
-      this.commissionsDone = data.commissionsDone || 0;
-      this.activeCommissionIdx = data.activeCommissionIdx || 0;
+      this.festivalsHeld = Math.floor(num(data.festivalsHeld, 0, 0));
+      this.commissionsDone = Math.floor(num(data.commissionsDone, 0, 0));
+      this.activeCommissionIdx = Math.floor(num(data.activeCommissionIdx, 0, 0));
       this.undoStack = []; this.relocateId = null; this.refreshUndoButton?.();
-      this.year = data.year || 1; this.seasonIdx = data.seasonIdx || 0;
-      this.dayInSeason = data.dayInSeason || 1; this.totalDays = data.totalDays || 1;
-      this.hour = typeof data.hour === 'number' ? data.hour : 10.5;
-      this.weather = data.weather || 'clear';
-      this.completedQuests = Array.isArray(data.completedQuests) ? data.completedQuests : [];
-      this.discoveredDistricts = Array.isArray(data.discoveredDistricts) ? data.discoveredDistricts : [];
+      this.year = Math.floor(num(data.year, 1, 1));
+      this.seasonIdx = Math.floor(num(data.seasonIdx, 0, 0, SEASONS.length - 1));
+      this.dayInSeason = Math.floor(num(data.dayInSeason, 1, 1, 10));
+      this.totalDays = Math.floor(num(data.totalDays, 1, 1));
+      this.hour = num(data.hour, 10.5, 0, 23.99);
+      this.weather = (data.weather === 'rain' || data.weather === 'clear' || data.weather === 'snow') ? data.weather : 'clear';
+      this.completedQuests = Array.isArray(data.completedQuests) ? data.completedQuests.filter(q => typeof q === 'string') : [];
+      this.discoveredDistricts = Array.isArray(data.discoveredDistricts) ? data.discoveredDistricts.filter(d => typeof d === 'string') : [];
       this.activeDistricts = [];
-      this.wishesFulfilled = data.wishesFulfilled || 0;
-      this.tradesCompleted = data.tradesCompleted || 0;
+      this.wishesFulfilled = Math.floor(num(data.wishesFulfilled, 0, 0));
+      this.tradesCompleted = Math.floor(num(data.tradesCompleted, 0, 0));
       this.wishCooldown = 8; this.boat = null; this.boatCooldown = 16; this.lastEventIdx = -1;
-      this.nextId = data.nextId || 1;
+
+      const srcH = data.terrain.length;
+      const srcW = Array.isArray(data.terrain[0]) ? data.terrain[0].length : srcH;
+      const offY = Math.floor((MAP_SIZE - srcH) / 2);
+      const offX = Math.floor((MAP_SIZE - srcW) / 2);
+
       const rand = mulberry32(this.seed);
-      this.terrain = data.terrain.map(r => Uint8Array.from(r));
-      this.terrainVar = data.terrainVar.map(r => Uint8Array.from(r));
+      this.terrain = normalizeGrid2D(data.terrain, MAP_SIZE, TERRAIN.GRASS);
+      this.terrainVar = Array.isArray(data.terrainVar)
+        ? normalizeGrid2D(data.terrainVar, MAP_SIZE, 0)
+        : Array.from({ length: MAP_SIZE }, () => Uint8Array.from({ length: MAP_SIZE }, () => Math.floor(rand() * 4)));
       this.treeJitter = Array.from({ length: MAP_SIZE }, () => Int8Array.from({ length: MAP_SIZE }, () => Math.round((rand() - 0.5) * 10)));
-      this.road = data.road.map(r => Uint8Array.from(r));
+      this.road = normalizeGrid2D(data.road, MAP_SIZE, ROAD.NONE);
       this.initResources();
+
       const totalCells = MAP_SIZE * MAP_SIZE;
-      if (Array.isArray(data.resAmt) && data.resAmt.length === totalCells) {
-        this.resAmt.set(data.resAmt);
-      }
-      if (Array.isArray(data.resStage) && data.resStage.length === totalCells) {
-        this.resStage.set(data.resStage);
-      }
-      if (Array.isArray(data.resTimer) && data.resTimer.length === totalCells) {
-        this.resTimer.set(data.resTimer);
+      if (srcH === MAP_SIZE && srcW === MAP_SIZE) {
+        if (Array.isArray(data.resAmt) && data.resAmt.length === totalCells) this.resAmt.set(data.resAmt);
+        if (Array.isArray(data.resStage) && data.resStage.length === totalCells) this.resStage.set(data.resStage);
+        if (Array.isArray(data.resTimer) && data.resTimer.length === totalCells) this.resTimer.set(data.resTimer);
       }
       if (Array.isArray(data.fishShoals) && data.fishShoals.length > 0) {
-        this.fishShoals = data.fishShoals.map(s => ({
-          gx: s.gx, gy: s.gy, amt: s.amt ?? SHOAL_MAX, max: s.max || SHOAL_MAX,
-          resting: !!s.resting, timer: s.timer || 0, phase: s.phase || 0
-        }));
+        const validShoals = data.fishShoals
+          .map(s => ({
+            gx: Math.floor(num(s.gx, -1)) + offX,
+            gy: Math.floor(num(s.gy, -1)) + offY,
+            amt: num(s.amt, SHOAL_MAX, 0, SHOAL_MAX * 2),
+            max: num(s.max, SHOAL_MAX, 1, SHOAL_MAX * 2),
+            resting: !!s.resting,
+            timer: num(s.timer, 0, 0),
+            phase: num(s.phase, 0)
+          }))
+          .filter(s => s.gx >= 0 && s.gy >= 0 && s.gx < MAP_SIZE && s.gy < MAP_SIZE);
+        if (validShoals.length > 0) this.fishShoals = validShoals;
       }
+
       this.bGrid = Array.from({ length: MAP_SIZE }, () => new Int32Array(MAP_SIZE));
       this.buildings = []; this.buildingMap.clear();
-      for (const b of (data.buildings || [])) {
-        if (!BUILDINGS[b.type]) continue;
-        const nb = { ...b, level: b.level || 1, workers: 0, comboMult: 1, combos: [] };
+      this.unknownBuildings = [];
+      let maxBId = 0;
+      for (const b of (Array.isArray(data.buildings) ? data.buildings : [])) {
+        if (!b || typeof b !== 'object') continue;
+        const def = BUILDINGS[b.type];
+        if (!def) {
+          // Keep unrecognized building types from newer versions so re-saving does not lose them
+          this.unknownBuildings.push({ ...b });
+          maxBId = Math.max(maxBId, Math.floor(num(b.id, 0, 0)));
+          continue;
+        }
+        const bx = Math.floor(num(b.x, -1)) + offX;
+        const by = Math.floor(num(b.y, -1)) + offY;
+        const bw = Math.floor(num(b.w, def.w || 1, 1, 4));
+        const bh = Math.floor(num(b.h, def.h || 1, 1, 4));
+        if (bx < 0 || by < 0 || bx + bw > MAP_SIZE || by + bh > MAP_SIZE) continue;
+        const extra = {};
+        for (const [bk, bv] of Object.entries(b)) {
+          if (!KNOWN_BUILDING_KEYS.has(bk)) extra[bk] = bv;
+        }
+        const bid = Math.floor(num(b.id, maxBId + 1, 1));
+        maxBId = Math.max(maxBId, bid);
+        const nb = {
+          id: bid, type: b.type, x: bx, y: by, w: bw, h: bh,
+          level: Math.floor(num(b.level, 1, 1, 5)),
+          growth: num(b.growth, 0, 0, 1),
+          workers: 0, comboMult: 1, combos: [],
+          _extra: Object.keys(extra).length ? extra : null
+        };
         this.buildings.push(nb); this.buildingMap.set(nb.id, nb);
         for (let dy = 0; dy < nb.h; dy++) for (let dx = 0; dx < nb.w; dx++) this.bGrid[nb.y + dy][nb.x + dx] = nb.id;
       }
+      this.nextId = Math.max(Math.floor(num(data.nextId, 1, 1)), maxBId + 1);
+
       this.citizens = []; this.nextCitizenId = 1;
-      for (let i = 0; i < Math.max(2, Math.min(72, data.citizenCount || 8)); i++) this.spawnCitizen();
+      for (let i = 0; i < Math.max(2, Math.min(72, Math.floor(num(data.citizenCount, 8, 2, 72)))); i++) this.spawnCitizen();
       this.spawnWildlife();
       this.atlas.buildSeason(this.seasonIdx); this.recomputeTownMetrics(true);
       this.selectedEntity = null; this.miniDirty = true; this.refreshBoatButton();
       const cPos = this.isoToWorld(MAP_SIZE / 2 + 1.2, MAP_SIZE / 2 - 0.3); this.cam.x = cPos.x; this.cam.y = cPos.y;
-      return true;
+      return { ok: true, fromVersion, migrated, isNewerSchema };
     }
 
     saveToStorage(silent = false) {
       try { localStorage.setItem(SAVE_KEY, this.serialize()); if (!silent) this.showToast('💾 已儲存小鎮進度！'); }
       catch { if (!silent) this.showToast('⚠️ 無法寫入本機存檔，請使用 JSON 匯出。'); }
     }
-    loadFromStorage() { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? this.deserialize(raw) : false; } catch { return false; } }
+
+    loadFromStorage() {
+      let raw = null;
+      let fromLegacyKey = null;
+      try {
+        raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) {
+          for (const lk of LEGACY_SAVE_KEYS) {
+            const candidate = localStorage.getItem(lk);
+            if (candidate) { raw = candidate; fromLegacyKey = lk; break; }
+          }
+        }
+      } catch { return false; }
+      if (!raw) return false;
+      try {
+        const res = this.deserialize(raw);
+        if (res.migrated || fromLegacyKey) {
+          try { localStorage.setItem(SAVE_BACKUP_KEY, raw); } catch {}
+          this.saveToStorage(true);
+        }
+        return true;
+      } catch {
+        // Snapshot unparseable/broken save before falling back so auto-save never wipes it
+        try { localStorage.setItem(SAVE_BACKUP_KEY, raw); } catch {}
+        try {
+          const backup = localStorage.getItem(SAVE_BACKUP_KEY);
+          if (backup && backup !== raw) return !!this.deserialize(backup);
+        } catch {}
+        return false;
+      }
+    }
 
     initUI() {
       [0,1,2,4].forEach(s => document.getElementById(`spd-${s}`).addEventListener('click', () => { this.sfx.playClick(); this.setSpeed(s); }));
@@ -5366,19 +5567,46 @@
         document.getElementById('boat-dialog').close();
       });
       document.getElementById('btn-stats').addEventListener('click', () => { this.sfx.playClick(); this.openStatsDialog(); });
-      document.getElementById('btn-save').addEventListener('click', () => { this.sfx.playClick(); document.getElementById('save-json-box').value = ''; document.getElementById('save-dialog').showModal(); });
+      document.getElementById('btn-save').addEventListener('click', () => {
+        this.sfx.playClick();
+        document.getElementById('save-json-box').value = '';
+        const restoreBtn = document.getElementById('act-restore-backup');
+        if (restoreBtn) {
+          let hasBackup = false;
+          try { hasBackup = !!localStorage.getItem(SAVE_BACKUP_KEY); } catch {}
+          restoreBtn.disabled = !hasBackup;
+        }
+        document.getElementById('save-dialog').showModal();
+      });
       document.getElementById('act-save-now').addEventListener('click', () => { this.sfx.playCoin(); this.saveToStorage(false); });
       document.getElementById('act-export-json').addEventListener('click', () => { const b = document.getElementById('save-json-box'); b.value = this.serialize(); b.select(); this.sfx.playClick(); this.showToast('📤 已產生 JSON 存檔！'); });
-      document.getElementById('act-download-json').addEventListener('click', () => { const url = URL.createObjectURL(new Blob([this.serialize()], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = `pixeltown-25d-y${this.year}-d${this.totalDays}.json`; a.click(); URL.revokeObjectURL(url); this.sfx.playCoin(); });
+      document.getElementById('act-download-json').addEventListener('click', () => { const url = URL.createObjectURL(new Blob([this.serialize()], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = `pixeltown-25d-v${SAVE_SCHEMA_VERSION}-y${this.year}-d${this.totalDays}.json`; a.click(); URL.revokeObjectURL(url); this.sfx.playCoin(); });
+      document.getElementById('act-restore-backup')?.addEventListener('click', () => {
+        let backup = null;
+        try { backup = localStorage.getItem(SAVE_BACKUP_KEY); } catch {}
+        if (!backup) { this.sfx.playError(); this.showToast('尚無可還原的自動備份'); return; }
+        try {
+          this.deserialize(backup); this.saveToStorage(true);
+          this.refreshHud(); this.refreshBuildDock(); this.refreshQuests(); this.refreshInspector(); this.drawMinimap();
+          document.getElementById('save-dialog').close(); this.sfx.playLevelUp(); this.showToast('⏪ 已還原自動備份存檔！');
+        } catch { this.sfx.playError(); this.showToast('❌ 備份存檔無法還原'); }
+      });
       document.getElementById('act-import-json').addEventListener('click', () => {
         const raw = document.getElementById('save-json-box').value.trim(); if (!raw) { this.showToast('請先貼上存檔 JSON'); return; }
-        try { this.deserialize(raw); this.saveToStorage(true); this.refreshHud(); this.refreshBuildDock(); this.refreshQuests(); this.refreshInspector(); this.drawMinimap(); document.getElementById('save-dialog').close(); this.sfx.playLevelUp(); this.showToast('📥 存檔匯入成功！'); }
-        catch { this.sfx.playError(); this.showToast('❌ 存檔格式錯誤'); }
+        try {
+          try { localStorage.setItem(SAVE_BACKUP_KEY, this.serialize()); } catch {}
+          const info = this.deserialize(raw);
+          this.saveToStorage(true); this.refreshHud(); this.refreshBuildDock(); this.refreshQuests(); this.refreshInspector(); this.drawMinimap();
+          document.getElementById('save-dialog').close(); this.sfx.playLevelUp();
+          const note = info.migrated ? `（已自動升級 v${info.fromVersion}→v${SAVE_SCHEMA_VERSION}）` : info.isNewerSchema ? '（已相容載入較新版存檔並保留擴充欄位）' : '';
+          this.showToast(`📥 存檔匯入成功！${note}`);
+        } catch { this.sfx.playError(); this.showToast('❌ 存檔格式錯誤'); }
       });
       document.getElementById('act-new-map').addEventListener('click', () => {
+        try { localStorage.setItem(SAVE_BACKUP_KEY, this.serialize()); } catch {}
         this.newWorld(Math.floor(Math.random() * 999999) + 1); this.saveToStorage(true);
         this.refreshHud(); this.refreshBuildDock(); this.refreshQuests(); this.refreshInspector();
-        document.getElementById('save-dialog').close(); this.sfx.playLevelUp(); this.showToast('🌱 已開闢全新田園河谷！');
+        document.getElementById('save-dialog').close(); this.sfx.playLevelUp(); this.showToast('🌱 已開闢全新田園河谷（舊鎮已自動備份）！');
       });
       document.getElementById('btn-zoom-in').addEventListener('click', () => this.zoomBy(1.18));
       document.getElementById('btn-zoom-out').addEventListener('click', () => this.zoomBy(1 / 1.18));
