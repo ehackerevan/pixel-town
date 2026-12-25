@@ -830,11 +830,19 @@
       ]
     },
     {
-      title: '🌧 午後甘霖陣雨',
-      desc: '山谷飄來雨雲，農夫趕忙詢問是否要搭棚保護剛堆好的麥垛。',
+      title: '🌧 山谷甘霖陣雨',
+      desc: '山谷飄來陣雨雲，農夫趕忙詢問是否要搭棚保護剛堆好的麥垛。',
       choices: [
         { label: '用 10 木材搭棚護糧', can: g => g.res.wood >= 10, run: g => { g.res.wood -= 10; g.res.food += 22; g.weather = 'rain'; g.weatherTimer = 24; return '棚架保住了全部收成，雨後草木更加青翠！'; } },
         { label: '順應自然降雨', can: () => true, run: g => { g.res.food = Math.max(0, g.res.food - 10); g.weather = 'rain'; g.weatherTimer = 24; return '些許麥堆受潮損失 10 糧食，河水變得更加清澈。'; } }
+      ]
+    },
+    {
+      title: '🎪 河岸田園市集',
+      desc: '鄰鎮農友與工匠想借用繩欄木橋旁的石板街舉辦一日手作市集。',
+      choices: [
+        { label: '贊助 12 糧食招待攤商', can: g => g.res.food >= 12, run: g => { g.res.food -= 12; g.res.gold += 110; g.eventHappyBoost = Math.min(20, g.eventHappyBoost + 5); return '市集人潮絡繹不絕，為小鎮帶來豐厚稅收與歡笑！'; } },
+        { label: '免費出借場地交流', can: () => true, run: g => { g.res.wood += 10; g.res.stone += 8; return '攤商熱心贈送剩餘的優質木材與石材作為謝禮！'; } }
       ]
     }
   ];
@@ -2671,7 +2679,10 @@
 
     triggerRandomEvent() {
       const dlg = document.getElementById('event-dialog'); if (dlg.open) return;
-      const ev = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+      let idx = Math.floor(Math.random() * RANDOM_EVENTS.length);
+      if (RANDOM_EVENTS.length > 1 && idx === this.lastEventIdx) idx = (idx + 1 + Math.floor(Math.random() * (RANDOM_EVENTS.length - 1))) % RANDOM_EVENTS.length;
+      this.lastEventIdx = idx;
+      const ev = RANDOM_EVENTS[idx];
       this.prevSpeedBeforeModal = this.speed; this.setSpeed(0); this.sfx.playEvent();
       document.getElementById('event-dialog-title').textContent = ev.title;
       document.getElementById('event-dialog-desc').textContent = ev.desc;
@@ -2890,7 +2901,7 @@
         const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
         const sx = (cx - cy) * HW, sy = (cx + cy) * HH;
         if (sx < this.cam.x - halfW - 80 || sx > this.cam.x + halfW + 80 || sy < this.cam.y - halfH - 100 || sy > this.cam.y + halfH + 100) continue;
-        pushDraw((b.x + b.w - 0.5) + (b.y + b.h - 0.5) - 0.05, 3, 0, 0, 0, b);
+        pushDraw((b.x + b.w - 0.5) + (b.y + b.h - 0.5) - 0.05 + (b.w > 1 || b.h > 1 ? 0.02 : 0), 3, 0, 0, 0, b);
       }
       for (const c of this.citizens) {
         const sx = (c.x - c.y) * HW, sy = (c.x + c.y) * HH;
@@ -3165,6 +3176,18 @@
             ctx.fillStyle = '#3b2110'; ctx.fillRect(mx - 16, my - 8, 32, 11);
             ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
             ctx.fillStyle = lk.pos ? '#ffe266' : '#ff9e91'; ctx.fillText(lk.label, mx, my + 1);
+          }
+          if (adj.list.length > 0) {
+            const summary = adj.list.slice(0, 2).map(a => a.text).join(' ・ ');
+            ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+            const tw = Math.ceil(ctx.measureText(summary).width) + 12;
+            const py = sy - (def.w > 1 ? 74 : 52);
+            ctx.fillStyle = 'rgba(253, 246, 228, 0.94)';
+            ctx.fillRect(Math.round(sx - tw / 2), Math.round(py - 9), tw, 13);
+            ctx.strokeStyle = '#5e381b'; ctx.lineWidth = 1;
+            ctx.strokeRect(Math.round(sx - tw / 2), Math.round(py - 9), tw, 13);
+            ctx.fillStyle = adj.mult >= 1 ? '#2b6e1b' : '#a82c1e';
+            ctx.fillText(summary, sx, py + 1);
           }
         }
       }
@@ -3573,9 +3596,9 @@
     }
 
     clampCamera() {
-      const maxX = MAP_SIZE * HW, maxY = MAP_SIZE * ISO_H;
+      const maxX = MAP_SIZE * HW * 0.72, maxY = MAP_SIZE * ISO_H;
       this.cam.x = Math.max(-maxX, Math.min(maxX, this.cam.x));
-      this.cam.y = Math.max(-20, Math.min(maxY + 20, this.cam.y));
+      this.cam.y = Math.max(80, Math.min(maxY - 80, this.cam.y));
     }
 
     bindInputs() {
