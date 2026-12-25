@@ -538,8 +538,30 @@
     .boat-deal-title { font-weight: 900; font-size: 13px; color: var(--ink); }
     .boat-deal-desc { font-size: 11.5px; color: var(--ink-muted); }
 
+    .alert-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #c9b080; }
+    .alert-pills:empty { display: none; }
+    .alert-pill {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 2px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+      background: linear-gradient(180deg, #fff6d9 0%, #f5dfa3 100%);
+      color: #5c3309; border: 1.5px solid #b57c24; cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+    .alert-pill:hover { transform: translateY(-1px); filter: brightness(1.05); }
+    .alert-pill.wish { background: linear-gradient(180deg, #fff5cc 0%, #ffe07d 100%); border-color: #c98612; }
+
+    .ledger-details { margin-bottom: 8px; background: #fffaf0; border: 1.5px solid #cfb484; border-radius: 5px; padding: 5px 8px; }
+    .ledger-details summary { cursor: pointer; font-weight: 900; font-size: 12px; color: #5e381b; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .ledger-details summary::-webkit-details-marker { display: none; }
+    .ledger-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; font-size: 11px; }
+    .ledger-col { background: #fdf5e4; border: 1px solid #dcc498; border-radius: 4px; padding: 4px 6px; }
+    .ledger-head { font-weight: 900; color: #5c3718; border-bottom: 1px solid #e3cfa8; padding-bottom: 2px; margin-bottom: 3px; display: flex; justify-content: space-between; }
+    .ledger-line { display: flex; justify-content: space-between; color: #543d27; padding: 1px 0; }
+    #town-lv-badge { cursor: pointer; }
+    #town-lv-badge:hover { filter: brightness(1.08); }
+
     @media (max-width: 920px) {
-      .district-grid { grid-template-columns: 1fr; }
+      .district-grid, .ledger-grid { grid-template-columns: 1fr; }
       #bottom-dock { left: 10px; right: 10px; transform: none; max-width: none; }
       #minimap-wrap { display: none; }
       #quest-box { width: 200px; }
@@ -615,7 +637,10 @@
       <span>📜 發展任務</span>
       <button id="btn-toggle-quest" type="button" class="wood-btn" style="padding:1px 6px;font-size:10.5px;">收合</button>
     </div>
-    <div class="scroll-sheet" id="quest-list"></div>
+    <div class="scroll-sheet">
+      <div id="quest-list"></div>
+      <div id="eco-alerts" class="alert-pills" aria-label="生態與願望快報"></div>
+    </div>
   </aside>
 
   <div id="toast-stack" aria-live="polite"></div>
@@ -630,6 +655,7 @@
       <div class="tool-strip">
         <button id="tool-inspect" type="button" class="wood-btn active" title="檢視 / 拖曳移動 (Esc)">👆 檢視</button>
         <button id="tool-xray" type="button" class="wood-btn" title="建築半透明透視，方便看清後方設施與道路 (T)">👁 透視</button>
+        <button id="tool-undo" type="button" class="wood-btn" title="復原上一步建造、拆除或搬遷 (Ctrl+Z)" disabled>↩ 復原</button>
         <button id="tool-demolish" type="button" class="wood-btn warn" title="拆除或砍樹 (X)">🪓 拆除</button>
       </div>
     </div>
@@ -642,9 +668,28 @@
       <button id="btn-zoom-in" type="button" class="wood-btn" title="放大 (+)">＋</button>
       <button id="btn-center" type="button" class="wood-btn brass" title="回到小鎮中心 (C)">⌂</button>
       <button id="btn-zoom-out" type="button" class="wood-btn" title="縮小 (-)">－</button>
+      <button id="btn-postcard" type="button" class="wood-btn" title="拍攝小鎮像素明信片 PNG">📷</button>
     </div>
     <canvas id="minimap-canvas" width="124" height="124"></canvas>
   </aside>
+
+  <!-- Custom Town Name Dialog -->
+  <dialog id="rename-dialog" closedby="any" aria-labelledby="rename-dialog-title">
+    <div class="modal-shell wood-frame" style="min-width:300px;">
+      <div class="modal-head">
+        <h1 id="rename-dialog-title">🏷️ 自訂小鎮名稱</h1>
+        <form method="dialog"><button class="wood-btn" value="close">✕</button></form>
+      </div>
+      <div class="modal-body parchment-plate">
+        <p style="margin:0 0 8px;font-size:12px;">替你的童話河谷小鎮取個專屬名稱（將顯示於總覽與明信片印章上）：</p>
+        <input id="rename-input" type="text" maxlength="12" style="width:100%;padding:7px 9px;font:inherit;font-weight:800;border:2px solid #6e4526;border-radius:4px;background:#fffdf6;color:var(--ink);" placeholder="例如：風車河谷鎮" />
+      </div>
+      <div class="modal-foot">
+        <form method="dialog"><button class="wood-btn" value="cancel">取消</button></form>
+        <button id="act-rename-save" type="button" class="wood-btn active">💾 儲存鎮名</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Native Dialogs -->
   <dialog id="event-dialog" aria-labelledby="event-dialog-title">
@@ -780,7 +825,8 @@
     { id: 'house', label: '🏡 住宅' },
     { id: 'prod',  label: '🌾 農林' },
     { id: 'comm',  label: '🥖 商業' },
-    { id: 'pub',   label: '⛲ 廣場' }
+    { id: 'pub',   label: '⛲ 廣場' },
+    { id: 'decor', label: '🌸 造景' }
   ];
 
   const BUILDINGS = {
@@ -860,6 +906,36 @@
       id: 'belltower', name: '城鎮大鐘樓', cat: 'pub', w: 2, h: 2,
       cost: { gold: 420, wood: 26, stone: 28 }, unlockLv: 3, prod: { gold: 24 }, happyBonus: 12, auraRadius: 7,
       desc: '高聳銅頂大鐘樓地標！全鎮幸福 +12，解鎖傳說樂土稱號。'
+    },
+    wonder: {
+      id: 'wonder', name: '四季天文奇觀', cat: 'pub', w: 2, h: 2, unique: true, isWonder: true, spriteKey: 'belltower',
+      cost: { gold: 120, wood: 25, stone: 25 }, unlockLv: 2, prod: { gold: 12 }, happyBonus: 5, auraRadius: 8,
+      desc: '分 3 階段完工的鎮民奇觀！完工後永久賦予全鎮產出 +20%、幸福 +15%、人口上限 +8！'
+    },
+    deco_lantern: {
+      id: 'deco_lantern', name: '木雕路燈', cat: 'decor', w: 1, h: 1, noUpgrade: true, spriteKey: 'prop_lantern',
+      cost: { gold: 12, wood: 2 }, unlockLv: 1, prod: {}, happyBonus: 2,
+      desc: '入夜綻放暖黃光暈的鄉村路燈，美化周邊住宅（+8% 魅力）。'
+    },
+    deco_flowers: {
+      id: 'deco_flowers', name: '紅果花叢', cat: 'decor', w: 1, h: 1, noUpgrade: true, spriteKey: 'prop_flowerbush',
+      cost: { gold: 10 }, unlockLv: 1, prod: {}, happyBonus: 2,
+      desc: '點綴街角與庭院的繽紛花叢，讓周邊住宅更溫馨宜居。'
+    },
+    deco_veggie: {
+      id: 'deco_veggie', name: '田園菜圃', cat: 'decor', w: 1, h: 1, noUpgrade: true, spriteKey: 'prop_veggie',
+      cost: { gold: 14, wood: 2 }, unlockLv: 1, prod: { food: 1 }, happyBonus: 2,
+      desc: '精巧木框家庭菜園，既能造景又額外產出少量新鮮蔬果。'
+    },
+    deco_haystack: {
+      id: 'deco_haystack', name: '金黃草堆', cat: 'decor', w: 1, h: 1, noUpgrade: true, spriteKey: 'prop_haystack',
+      cost: { gold: 12, wood: 2 }, unlockLv: 1, prod: {}, happyBonus: 2,
+      desc: '散發陽光的田園稻草垛，為農舍與麥田增添滿滿豐收氣息。'
+    },
+    deco_tree: {
+      id: 'deco_tree', name: '果樹園景', cat: 'decor', w: 1, h: 1, noUpgrade: true, spriteKey: 'tree_apple',
+      cost: { gold: 18 }, unlockLv: 1, prod: {}, happyBonus: 3,
+      desc: '隨四季換裝的觀賞果樹，點亮小鎮綠意並提升周圍住宅魅力。'
     }
   };
 
@@ -1076,6 +1152,59 @@
   /* Cozy Sustainable Natural Resource Reserves */
   const FOREST_MAX = 60, ROCK_MAX = 90, SHOAL_MAX = 80;
   const RES_STAGE = { FULL: 0, STUMP: 1, SAPLING: 2, DEPLETED: 3 };
+
+  /* Seasonal Festivals (triggered on Day 5 dusk of each season) */
+  const SEASON_FESTIVALS = [
+    {
+      season: 0, title: '🌸 春花祈福慶典',
+      desc: '春季最後一晚，全鎮綻放櫻花與蘋果花香，居民邀請你一同主持盛大的春日花車與祝福慶典！',
+      grandLabel: '盛大舉辦（45G → 幸福+10% 並獲贈 +60G 市集花禮）',
+      grandCost: { gold: 45 },
+      runGrand: g => { g.spendCost({ gold: 45 }); g.res.gold += 60; g.eventHappyBoost = Math.min(25, g.eventHappyBoost + 10); g.festivalActiveTimer = 28; g.festivalsHeld++; return '🌸 春花慶典大受歡迎！花市收益 +60G，全鎮洋溢幸福！'; },
+      runCozy: g => { g.eventHappyBoost = Math.min(25, g.eventHappyBoost + 5); g.festivalActiveTimer = 20; g.festivalsHeld++; return '🌿 大家在廣場共賞春花，度過溫馨美好的夜晚！'; }
+    },
+    {
+      season: 1, title: '🏮 夏夜河燈祭',
+      desc: '仲夏夜微風拂過河谷，鎮民製作了百盞祈願紙燈，準備在繩欄木橋畔順流放飛！',
+      grandLabel: '放飛千盞河燈（40G 10木 → 幸福+10% ＋ 所有河道魚群回游滿檔）',
+      grandCost: { gold: 40, wood: 10 },
+      runGrand: g => { g.spendCost({ gold: 40, wood: 10 }); g.eventHappyBoost = Math.min(25, g.eventHappyBoost + 10); for (const s of g.fishShoals) { s.resting = false; s.amt = s.max; s.timer = 0; } g.festivalActiveTimer = 30; g.festivalsHeld++; return '🏮 河燈點亮整條河谷！魚群循光全數回游滿檔！'; },
+      runCozy: g => { g.eventHappyBoost = Math.min(25, g.eventHappyBoost + 5); g.festivalActiveTimer = 20; g.festivalsHeld++; return '✨ 河面點點燈火映照星空，居民幸福感上升！'; }
+    },
+    {
+      season: 2, title: '🥖 秋收麵包豐收節',
+      desc: '金黃麥穗滿倉飄香！烘焙師與農夫想舉辦盛大秋收長桌宴，慶祝一年辛勞！',
+      grandLabel: '舉辦秋收盛宴（35G 20糧 → 幸福+12% ＋ 全鎮立即大豐收）',
+      grandCost: { gold: 35, food: 20 },
+      runGrand: g => { g.spendCost({ gold: 35, food: 20 }); g.eventHappyBoost = Math.min(25, g.eventHappyBoost + 12); g.tickProductionSlice(1.0); g.festivalActiveTimer = 28; g.festivalsHeld++; return '🥖 秋收盛宴歡聲雷動！全鎮立即觸發一次大豐收！'; },
+      runCozy: g => { g.eventHappyBoost = Math.min(25, g.eventHappyBoost + 5); g.festivalActiveTimer = 20; g.festivalsHeld++; return '🌾 大家共享剛出爐的新麥麵包，暖心滿足！'; }
+    },
+    {
+      season: 3, title: '❄️ 冬日暖爐雪祭',
+      desc: '細雪紛飛的冬夜，鎮民在噴泉廣場架起柴火篝火，邀你點燃冬日祝福之火！',
+      grandLabel: '點燃廣場篝火（30G 15木 → 幸福+12% ＋ 獲贈 +85G 歲末賀禮）',
+      grandCost: { gold: 30, wood: 15 },
+      runGrand: g => { g.spendCost({ gold: 30, wood: 15 }); g.res.gold += 85; g.eventHappyBoost = Math.min(25, g.eventHappyBoost + 12); g.festivalActiveTimer = 30; g.festivalsHeld++; return '🔥 暖爐篝火照亮雪夜！商會致贈 +85G 歲末賀禮！'; },
+      runCozy: g => { g.eventHappyBoost = Math.min(25, g.eventHappyBoost + 5); g.festivalActiveTimer = 20; g.festivalsHeld++; return '☕ 鎮民圍爐喝著熱可可，雪夜分外溫暖！'; }
+    }
+  ];
+
+  /* 3-Stage Town Wonder Progression */
+  const WONDER_STAGES = [
+    { stage: 1, name: '奠基石台', happy: 5,  prodMult: 1.00, popCap: 0, nextCost: { gold: 160, wood: 35, stone: 35, food: 30 }, nextDesc: '階段 2/3：幸福 +10%、全鎮產出 +10%' },
+    { stage: 2, name: '天文鐘體', happy: 10, prodMult: 1.10, popCap: 4, nextCost: { gold: 240, wood: 50, stone: 50, food: 50 }, nextDesc: '階段 3/3 完工：幸福 +15%、全鎮產出 +20%、人口上限 +8' },
+    { stage: 3, name: '四季奇觀完工', happy: 15, prodMult: 1.20, popCap: 8, nextCost: null, nextDesc: '' }
+  ];
+
+  /* Endless Guild Commission Pool (activates after all starter quests are done) */
+  const COMMISSION_POOL = [
+    { id: 'c_decor',   title: '🌸 街區美化委託', desc: '小鎮擁有至少 4 件「🌸 造景」裝飾。',       progress: g => [g.buildings.filter(b => BUILDINGS[b.type]?.cat === 'decor').length, 4], reward: { gold: 130, wood: 16 } },
+    { id: 'c_food',    title: '🌾 糧倉充盈委託', desc: '倉庫糧食儲備達到 160 以上。',              progress: g => [Math.floor(g.res.food), 160], reward: { gold: 150, stone: 18 } },
+    { id: 'c_lv3',     title: '⭐ 匠心三星建築', desc: '擁有至少 2 棟 Lv.3 ★★ 建築。',             progress: g => [g.buildings.filter(b => (b.level || 1) >= 3).length, 2], reward: { gold: 220, wood: 24, stone: 24 } },
+    { id: 'c_dist',    title: '🏅 特色街區巡禮', desc: '累計解鎖至少 3 項特色街區共鳴。',          progress: g => [g.discoveredDistricts.length, 3], reward: { gold: 240, food: 30 } },
+    { id: 'c_trade',   title: '⛵ 河谷貿易夥伴', desc: '累計完成 2 筆河道商船交易。',              progress: g => [g.tradesCompleted, 2], reward: { gold: 180, stone: 20 } },
+    { id: 'c_wonder',  title: '🏛️ 奇觀落成見證', desc: '將「四季天文奇觀」推進至階段 2 以上。',    progress: g => [Math.max(0, ...(g.buildings.filter(b => b.type === 'wonder').map(b => b.level || 1))), 2], reward: { gold: 320, wood: 30, stone: 30 } }
+  ];
 
   /* =========================================================================
      2. WEB AUDIO 8-BIT SYNTHESIZER (AUTO DISCONNECT CLEANUP)
@@ -2165,7 +2294,7 @@
       const def = BUILDINGS[id], [c, ctx] = makeCanvas(64, 52);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      const atlasKey = def.isRoad === ROAD.BRIDGE ? 'bridge_wood' : (!def.isRoad ? id : null);
+      const atlasKey = def.isRoad === ROAD.BRIDGE ? 'bridge_wood' : (!def.isRoad ? (def.spriteKey || id) : null);
       if (atlasKey && this.sheetReady && ATLAS_RECTS[atlasKey]) {
         const [sx, sy, sw, sh] = ATLAS_RECTS[atlasKey];
         const s = Math.min(58 / sw, 46 / sh);
@@ -2378,6 +2507,12 @@
       this.discoveredDistricts = []; this.activeDistricts = [];
       this.wishesFulfilled = 0; this.tradesCompleted = 0;
       this.wishCooldown = 7; this.boat = null; this.boatCooldown = 14; this.lastEventIdx = -1;
+      this.townName = this.townName || '像素微鎮';
+      this.undoStack = []; this.relocateId = null;
+      this.festivalYearSeason = ''; this.festivalActiveTimer = 0; this.festivalsHeld = 0;
+      this.commissionsDone = 0; this.activeCommissionIdx = 0;
+      this.ledger = { gold: [], wood: [], stone: [], food: [] };
+      this.refreshUndoButton?.();
 
       this.res = { gold: 450, wood: 80, stone: 42, food: 85 };
       this.dailyDelta = { gold: 0, wood: 0, stone: 0, food: 0 };
@@ -2812,14 +2947,15 @@
       return false;
     }
 
-    canPlace(typeId, gx, gy) {
+    canPlace(typeId, gx, gy, ignoreId = -1) {
       const def = BUILDINGS[typeId];
       if (!def) return { ok: false, reason: '未知建築' };
-      if (def.unlockLv > this.townLv) return { ok: false, reason: `需城鎮 Lv.${def.unlockLv}` };
+      if (ignoreId === -1 && def.unlockLv > this.townLv) return { ok: false, reason: `需城鎮 Lv.${def.unlockLv}` };
+      if (ignoreId === -1 && def.unique && this.countB(typeId) > 0) return { ok: false, reason: '全鎮限建 1 座奇觀' };
       if (gx < 0 || gy < 0 || gx + def.w > MAP_SIZE || gy + def.h > MAP_SIZE) return { ok: false, reason: '超出山谷範圍' };
       if (def.isRoad) {
         const t = this.terrain[gy][gx];
-        if (this.bGrid[gy][gx] > 0) return { ok: false, reason: '已有建築物' };
+        if (this.bGrid[gy][gx] > 0 && this.bGrid[gy][gx] !== ignoreId) return { ok: false, reason: '已有建築物' };
         if (def.onWater) return t !== TERRAIN.WATER ? { ok: false, reason: '木橋須建於河面上' } : this.road[gy][gx] === ROAD.BRIDGE ? { ok: false, reason: '已有木橋' } : { ok: true };
         if (t === TERRAIN.WATER) return { ok: false, reason: '河道請使用繩欄木橋' };
         if (t === TERRAIN.ROCK) return { ok: false, reason: '無法在岩脈鋪路' };
@@ -2831,7 +2967,7 @@
           const tx = gx + dx, ty = gy + dy, t = this.terrain[ty][tx];
           if (t === TERRAIN.WATER) return { ok: false, reason: '無法建於水域上' };
           if (t === TERRAIN.ROCK) return { ok: false, reason: '無法覆蓋岩脈' };
-          if (this.bGrid[ty][tx] > 0) return { ok: false, reason: '此處已有建築' };
+          if (this.bGrid[ty][tx] > 0 && this.bGrid[ty][tx] !== ignoreId) return { ok: false, reason: '此處已有建築' };
           if (this.road[ty][tx] > 0) return { ok: false, reason: '請先拆除道路' };
         }
       if (def.nearWater && !this.hasTerrainNear(gx, gy, def.w, def.h, TERRAIN.WATER, 1)) return { ok: false, reason: '漁屋必須緊鄰河岸建造' };
@@ -2905,7 +3041,7 @@
         }
       }
       if (def.cat === 'house') {
-        let well = false, park = false, tav = false, quar = false;
+        let well = false, park = false, tav = false, quar = false, dec = false;
         for (const b of this.buildings) {
           if (b.id === ignoreId) continue;
           const d = distTo(b);
@@ -2913,6 +3049,7 @@
           else if (b.type === 'park' && d <= 4.8 && !park) { park = true; mult += 0.20; happyMod += 6; list.push({ text: '噴泉花園景觀 +20%', pos: true }); links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '+20%' }); }
           else if (b.type === 'tavern' && d <= 4.6 && !tav) { tav = true; mult += 0.15; happyMod += 4; list.push({ text: '酒館歡聚 +15%', pos: true }); links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '+15%' }); }
           else if (b.type === 'quarry' && d <= 3.5 && !quar) { quar = true; mult -= 0.10; happyMod -= 8; list.push({ text: '採石場噪音 -10%', pos: false }); links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: false, label: '-10%' }); }
+          else if (BUILDINGS[b.type]?.cat === 'decor' && d <= 3.2 && !dec) { dec = true; mult += 0.08; happyMod += 2; list.push({ text: '🌸 造景美化 +8%', pos: true }); links.push({ x1: cx, y1: cy, x2: b.x + b.w / 2, y2: b.y + b.h / 2, pos: true, label: '🌸+8%' }); }
         }
       }
       if (def.cat === 'comm') {
@@ -2933,7 +3070,121 @@
       return { mult: Math.max(0.35, mult), happyMod, list, links };
     }
 
+    getRelocateCost(b) {
+      const def = BUILDINGS[b.type];
+      if (!def || def.cat === 'decor') return { gold: 0 };
+      return { gold: (def.w > 1 || def.h > 1) ? 20 : 12 };
+    }
+
+    startRelocate(bId) {
+      const b = this.getBuildingById(bId);
+      if (!b) return;
+      const def = BUILDINGS[b.type], cost = this.getRelocateCost(b);
+      if (!this.canAfford(cost)) { this.sfx.playError(); this.showToast(`金幣不足（搬遷需 ${cost.gold}G）！`); return; }
+      this.relocateId = b.id;
+      this.setMode('relocate', b.type);
+      this.showToast(`📦 請點擊新空地搬遷【${def.name}】（保留 Lv.${b.level || 1}；右鍵／Esc 取消）`);
+    }
+
+    pushUndo(entry) {
+      this.undoStack.push(entry);
+      if (this.undoStack.length > 12) this.undoStack.shift();
+      this.refreshUndoButton();
+    }
+
+    refreshUndoButton() {
+      const btn = document.getElementById('tool-undo');
+      if (btn) btn.disabled = !this.undoStack || this.undoStack.length === 0;
+    }
+
+    undoLastAction() {
+      if (!this.undoStack || this.undoStack.length === 0) { this.showToast('目前沒有可復原的操作'); return false; }
+      const act = this.undoStack.pop();
+      this.refreshUndoButton();
+      if (act.kind === 'place_bldg') {
+        const idx = this.buildings.findIndex(x => x.id === act.id);
+        if (idx !== -1) {
+          const b = this.buildings[idx];
+          for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) this.bGrid[b.y + dy][b.x + dx] = 0;
+          this.buildings.splice(idx, 1); this.buildingMap.delete(b.id);
+          for (const [k, v] of Object.entries(act.cost || {})) this.res[k] = (this.res[k] || 0) + v;
+          if (act.clearedWood) this.res.wood = Math.max(0, this.res.wood - act.clearedWood);
+          for (const cf of (act.clearedForests || [])) {
+            this.terrain[cf.y][cf.x] = TERRAIN.FOREST;
+            const ci = this.resIdx(cf.x, cf.y);
+            this.resAmt[ci] = cf.amt; this.resStage[ci] = cf.stage; this.resTimer[ci] = cf.timer;
+          }
+          if (this.selectedEntity?.type === 'building' && this.selectedEntity.id === act.id) this.selectedEntity = null;
+          this.showToast('↩ 已復原上一次建造（全額退還資源）');
+        }
+      } else if (act.kind === 'place_road') {
+        this.road[act.gy][act.gx] = act.prevRoad;
+        for (const [k, v] of Object.entries(act.cost || {})) this.res[k] = (this.res[k] || 0) + v;
+        this.showToast('↩ 已復原道路鋪設');
+      } else if (act.kind === 'demolish_bldg') {
+        const b = act.b;
+        const canRe = this.canPlace(b.type, b.x, b.y);
+        if (canRe.ok) {
+          const nb = { ...b, workers: 0, comboMult: 1, combos: [] };
+          this.buildings.push(nb); this.buildingMap.set(nb.id, nb);
+          for (let dy = 0; dy < nb.h; dy++) for (let dx = 0; dx < nb.w; dx++) this.bGrid[nb.y + dy][nb.x + dx] = nb.id;
+          for (const [k, v] of Object.entries(act.refund || {})) this.res[k] = Math.max(0, (this.res[k] || 0) - v);
+          this.showToast(`↩ 已復原拆除的【${BUILDINGS[b.type].name}】！`);
+        }
+      } else if (act.kind === 'demolish_road') {
+        this.road[act.gy][act.gx] = act.prevRoad;
+        this.res.gold = Math.max(0, this.res.gold - 2);
+        this.showToast('↩ 已復原拆除的道路');
+      } else if (act.kind === 'relocate') {
+        const b = this.getBuildingById(act.id);
+        if (b && this.canPlace(b.type, act.oldX, act.oldY, b.id).ok) {
+          for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) this.bGrid[b.y + dy][b.x + dx] = 0;
+          b.x = act.oldX; b.y = act.oldY;
+          for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) this.bGrid[b.y + dy][b.x + dx] = b.id;
+          for (const [k, v] of Object.entries(act.cost || {})) this.res[k] = (this.res[k] || 0) + v;
+          this.showToast(`↩ 已將【${BUILDINGS[b.type].name}】移回原位！`);
+        }
+      }
+      this.sfx.playClick();
+      this.recomputeTownMetrics(); this.refreshHud(); this.refreshBuildDock(); this.refreshInspector();
+      this.miniDirty = true; this.drawMinimap();
+      return true;
+    }
+
     tryPlaceAt(gx, gy) {
+      if (this.mode === 'relocate' && this.relocateId) {
+        const b = this.getBuildingById(this.relocateId);
+        if (!b) { this.relocateId = null; this.setMode('inspect'); return false; }
+        const def = BUILDINGS[b.type], cost = this.getRelocateCost(b);
+        const check = this.canPlace(b.type, gx, gy, b.id);
+        if (!check.ok) { this.sfx.playError(); this.showToast(`無法搬遷：${check.reason}`); return false; }
+        if (!this.canAfford(cost)) { this.sfx.playError(); this.showToast('金幣不足，無法搬遷！'); return false; }
+        if (b.x === gx && b.y === gy) { this.relocateId = null; this.setMode('inspect'); return true; }
+        const oldX = b.x, oldY = b.y;
+        this.spendCost(cost);
+        for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) this.bGrid[oldY + dy][oldX + dx] = 0;
+        for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) {
+          const tx = gx + dx, ty = gy + dy, ci = this.resIdx(tx, ty);
+          if (this.terrain[ty][tx] === TERRAIN.FOREST) {
+            this.terrain[ty][tx] = TERRAIN.GRASS;
+            this.resAmt[ci] = 0; this.resStage[ci] = 0; this.resTimer[ci] = 0;
+          }
+        }
+        b.x = gx; b.y = gy;
+        for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) this.bGrid[gy + dy][gx + dx] = b.id;
+        this.pushUndo({ kind: 'relocate', id: b.id, oldX, oldY, cost: { ...cost } });
+        const wp = this.isoToWorld(gx + def.w / 2, gy + def.h / 2);
+        this.sfx.playBuild(); this.spawnBurst(wp.x, wp.y - 12, '#ffe382', 14);
+        this.addFloater(wp.x, wp.y - 26, '📦 搬遷完成!', '#ffe366');
+        this.showToast(`📦 已將【${def.name} Lv.${b.level || 1}】無痛搬遷至 (${gx}, ${gy})！`);
+        this.relocateId = null;
+        this.selectedEntity = { type: 'building', id: b.id };
+        this.setMode('inspect');
+        this.recomputeTownMetrics(); this.checkQuests(); this.refreshHud(); this.refreshBuildDock(); this.refreshInspector();
+        this.miniDirty = true; this.drawMinimap();
+        return true;
+      }
+
       const typeId = this.selectedBuildId, def = BUILDINGS[typeId];
       if (!def) return false;
       const check = this.canPlace(typeId, gx, gy);
@@ -2943,6 +3194,7 @@
       const wp = this.isoToWorld(gx + def.w / 2, gy + def.h / 2);
 
       if (def.isRoad) {
+        const prevRoad = this.road[gy][gx];
         if (this.terrain[gy][gx] === TERRAIN.FOREST) {
           const idx = this.resIdx(gx, gy);
           const woodGain = (this.resStage[idx] === RES_STAGE.FULL && this.resAmt[idx] > 0) ? 2 : 0;
@@ -2950,12 +3202,15 @@
           if (woodGain > 0) { this.res.wood += woodGain; this.addFloater(wp.x, wp.y - 16, `+${woodGain}木材`, '#e6b873'); }
         }
         this.road[gy][gx] = def.isRoad;
+        this.pushUndo({ kind: 'place_road', gx, gy, prevRoad, cost: { ...def.cost } });
         this.sfx.playRoad(); this.spawnBurst(wp.x, wp.y, '#ebcf9b', 6);
       } else {
         let cleared = 0;
+        const clearedForests = [];
         for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) {
           const tx = gx + dx, ty = gy + dy, idx = this.resIdx(tx, ty);
           if (this.terrain[ty][tx] === TERRAIN.FOREST) {
+            clearedForests.push({ x: tx, y: ty, amt: this.resAmt[idx], stage: this.resStage[idx], timer: this.resTimer[idx] });
             if (this.resStage[idx] === RES_STAGE.FULL && this.resAmt[idx] > 0) cleared++;
             this.resAmt[idx] = 0; this.resStage[idx] = 0; this.resTimer[idx] = 0;
           }
@@ -2963,7 +3218,9 @@
         if (cleared > 0) { this.res.wood += cleared * 2; this.addFloater(wp.x, wp.y - 28, `+${cleared * 2}開墾木`, '#e6b873'); }
         const b = this.placeBuildingDirect(typeId, gx, gy);
         b.growth = typeId === 'farm' ? 1 : 2;
+        this.pushUndo({ kind: 'place_bldg', id: b.id, cost: { ...def.cost }, clearedWood: cleared * 2, clearedForests });
         this.sfx.playBuild(); this.spawnBurst(wp.x, wp.y - 12, '#ffe382', 12);
+        if (def.isWonder) this.showToast('🏛️【四季天文奇觀】已奠基動工（階段 1/3）！點擊奇觀推進工程！');
       }
       this.recomputeTownMetrics(); this.checkQuests(); this.refreshHud(); this.refreshBuildDock();
       this.miniDirty = true; this.drawMinimap();
@@ -2979,11 +3236,12 @@
           const b = this.buildings[idx], def = BUILDINGS[b.type];
           for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) this.bGrid[b.y + dy][b.x + dx] = 0;
           this.buildings.splice(idx, 1); this.buildingMap.delete(bId);
-          const rfParts = [];
+          const rfParts = [], refundObj = {};
           for (const [k, v] of Object.entries(def.cost || {})) {
             const rf = Math.floor(v * 0.5);
-            if (rf > 0) { this.res[k] = (this.res[k] || 0) + rf; rfParts.push(`+${rf}${k === 'gold' ? 'G' : k === 'wood' ? '木' : '石'}`); }
+            if (rf > 0) { this.res[k] = (this.res[k] || 0) + rf; refundObj[k] = rf; rfParts.push(`+${rf}${k === 'gold' ? 'G' : k === 'wood' ? '木' : '石'}`); }
           }
+          this.pushUndo({ kind: 'demolish_bldg', b: { id: b.id, type: b.type, x: b.x, y: b.y, w: b.w, h: b.h, level: b.level || 1, growth: b.growth }, refund: refundObj });
           if (this.selectedEntity?.type === 'building' && this.selectedEntity.id === bId) { this.selectedEntity = null; this.refreshInspector(); }
           const wp = this.isoToWorld(b.x + b.w / 2, b.y + b.h / 2);
           this.sfx.playDemolish(); this.spawnBurst(wp.x, wp.y - 10, '#cf9e6e', 10);
@@ -2992,8 +3250,9 @@
           return true;
         }
       } else if (this.road[gy][gx] > 0) {
-        const wp = this.isoToWorld(gx + 0.5, gy + 0.5);
+        const prevRoad = this.road[gy][gx], wp = this.isoToWorld(gx + 0.5, gy + 0.5);
         this.road[gy][gx] = ROAD.NONE; this.res.gold += 2;
+        this.pushUndo({ kind: 'demolish_road', gx, gy, prevRoad });
         this.sfx.playDemolish(); this.spawnBurst(wp.x, wp.y, '#c7b89c', 5);
         this.recomputeTownMetrics(); this.refreshHud(); this.miniDirty = true; this.drawMinimap();
         return true;
@@ -3017,9 +3276,10 @@
     getLevelHappyBonus(lv) { return lv === 3 ? 5 : lv === 2 ? 2 : 0; }
 
     getUpgradeCost(b) {
-      const lv = b.level || 1;
-      if (lv >= 3) return null;
-      const def = BUILDINGS[b.type], mult = lv === 1 ? 1.25 : 2.0;
+      const def = BUILDINGS[b.type], lv = b.level || 1;
+      if (!def || def.noUpgrade || lv >= 3) return null;
+      if (def.isWonder) return WONDER_STAGES[lv - 1]?.nextCost || null;
+      const mult = lv === 1 ? 1.25 : 2.0;
       const cost = {};
       for (const [k, v] of Object.entries(def.cost || {})) cost[k] = Math.max(1, Math.ceil(v * mult));
       cost.gold = Math.max(lv === 1 ? 35 : 70, cost.gold || 0);
@@ -3033,12 +3293,18 @@
       if (!this.canAfford(cost)) { this.sfx.playError(); this.showToast('資源不足，無法升級！'); return false; }
       this.spendCost(cost);
       b.level = (b.level || 1) + 1;
-      const wp = this.isoToWorld(b.x + b.w / 2, b.y + b.h / 2);
+      const def = BUILDINGS[b.type], wp = this.isoToWorld(b.x + b.w / 2, b.y + b.h / 2);
       this.sfx.playLevelUp();
-      this.spawnBurst(wp.x, wp.y - 24, '#ffe052', 18);
-      this.addFloater(wp.x, wp.y - 36, `⬆ Lv.${b.level} ${'★'.repeat(b.level - 1)}!`, '#ffe366');
-      this.showToast(`✨【${BUILDINGS[b.type].name}】升級至 Lv.${b.level}！產能與魅力大幅提升！`);
-      this.recomputeTownMetrics(); this.refreshHud(); this.refreshBuildDock(); this.refreshInspector();
+      this.spawnBurst(wp.x, wp.y - 24, '#ffe052', def.isWonder ? 28 : 18);
+      if (def.isWonder) {
+        const ws = WONDER_STAGES[b.level - 1];
+        this.addFloater(wp.x, wp.y - 40, b.level === 3 ? '👑 奇觀完工!' : `🏛️ 階段 ${b.level}/3!`, '#ffe366');
+        this.showToast(b.level === 3 ? `👑【${def.name}】盛大完工！全鎮永久產出 +20%、幸福 +15%、人口上限 +8！` : `🏛️【${def.name}】推進至階段 ${b.level}/3【${ws.name}】！`);
+      } else {
+        this.addFloater(wp.x, wp.y - 36, `⬆ Lv.${b.level} ${'★'.repeat(b.level - 1)}!`, '#ffe366');
+        this.showToast(`✨【${def.name}】升級至 Lv.${b.level}！產能與魅力大幅提升！`);
+      }
+      this.recomputeTownMetrics(); this.checkQuests(); this.refreshHud(); this.refreshBuildDock(); this.refreshInspector();
       return true;
     }
 
@@ -3082,15 +3348,25 @@
       if (hasD('valley_sanctuary')) baseHappy += 10;
 
       const daily = { gold: 0, wood: 0, stone: 0, food: 0 };
+      const ledgerMap = { gold: {}, wood: {}, stone: {}, food: {} };
+      const addLed = (k, label, amt) => { if (Math.abs(amt) < 0.05) return; ledgerMap[k][label] = (ledgerMap[k][label] || 0) + amt; };
       const season = SEASONS[this.seasonIdx];
+      let wonderProdMult = 1.0;
       for (const b of this.buildings) {
         const def = BUILDINGS[b.type], lv = b.level || 1;
         const adj = this.evaluateAdjacency(b.type, b.x, b.y, b.id, lv);
         b.comboMult = adj.mult; b.combos = adj.list;
-        if (def.popCap) popCap += def.popCap + this.getLevelPopBonus(def, lv);
-        if (def.jobs) totalJobs += def.jobs;
-        if (def.happyBonus) baseHappy += def.happyBonus;
-        baseHappy += this.getLevelHappyBonus(lv) * 0.6 + adj.happyMod * 0.45;
+        if (def.isWonder) {
+          const ws = WONDER_STAGES[Math.min(2, lv - 1)];
+          popCap += ws.popCap;
+          baseHappy += ws.happy;
+          wonderProdMult = Math.max(wonderProdMult, ws.prodMult);
+        } else {
+          if (def.popCap) popCap += def.popCap + this.getLevelPopBonus(def, lv);
+          if (def.jobs) totalJobs += def.jobs;
+          if (def.happyBonus) baseHappy += def.happyBonus;
+          baseHappy += this.getLevelHappyBonus(lv) * 0.6 + adj.happyMod * 0.45;
+        }
       }
       this.popCap = popCap;
       const pop = this.citizens.length;
@@ -3108,7 +3384,7 @@
         if (hasD('blossom_hamlet') && def.cat === 'house') distMult += 0.12;
         if (hasD('riverside_market') && (b.type === 'fishery' || b.type === 'shop')) distMult += 0.30;
         if (hasD('valley_sanctuary')) distMult += 0.20;
-        const eff = b.comboMult * this.getLevelMult(lv) * distMult * happyMult * (def.jobs ? workRatio : 1);
+        const eff = b.comboMult * this.getLevelMult(lv) * distMult * wonderProdMult * happyMult * (def.jobs ? workRatio : 1);
         for (const [k, v] of Object.entries(def.prod || {})) {
           let amt = v;
           if (amt > 0) {
@@ -3119,10 +3395,17 @@
             if ((k === 'wood' || k === 'stone') && hasD('forest_guild')) amt *= 1.25;
           }
           daily[k] += amt;
+          addLed(k, def.name, amt);
         }
       }
       daily.food -= foodNeed;
+      addLed('food', `居民消耗(${pop}人)`, -foodNeed);
+      this.ledger = {};
+      for (const k of ['gold', 'wood', 'stone', 'food']) {
+        this.ledger[k] = Object.entries(ledgerMap[k]).map(([name, val]) => ({ name, val: Math.round(val * 10) / 10 })).sort((a, b) => Math.abs(b.val) - Math.abs(a.val));
+      }
       this.dailyDelta = { gold: Math.round(daily.gold), wood: Math.round(daily.wood), stone: Math.round(daily.stone), food: Math.round(daily.food) };
+      this.refreshEcoAlerts?.();
 
       for (let i = TOWN_LEVELS.length - 1; i >= 0; i--) {
         const lvl = TOWN_LEVELS[i];
@@ -3381,9 +3664,162 @@
 
       this.eventCooldown -= simDt;
       if (this.eventCooldown <= 0 && this.totalDays >= 2) { this.eventCooldown = 85 + Math.random() * 55; this.triggerRandomEvent(); }
+      if (this.festivalActiveTimer > 0) this.festivalActiveTimer = Math.max(0, this.festivalActiveTimer - dt);
+      const festKey = `${this.year}-${this.seasonIdx}`;
+      if (this.dayInSeason === 5 && this.hour >= 18.0 && this.festivalYearSeason !== festKey) {
+        this.festivalYearSeason = festKey;
+        this.triggerSeasonFestival();
+      }
       this.autoSaveAcc += dt;
       if (this.autoSaveAcc >= 30) { this.autoSaveAcc = 0; this.saveToStorage(true); }
-      if (Math.floor(prevH * 4) !== Math.floor(this.hour * 4)) this.refreshClock();
+      if (Math.floor(prevH * 4) !== Math.floor(this.hour * 4)) { this.refreshClock(); this.refreshEcoAlerts(); }
+    }
+
+    triggerSeasonFestival() {
+      const dlg = document.getElementById('event-dialog');
+      if (dlg.open || document.querySelector('dialog[open]')) return;
+      const fest = SEASON_FESTIVALS[this.seasonIdx] || SEASON_FESTIVALS[0];
+      this.prevSpeedBeforeModal = this.speed; this.setSpeed(0); this.sfx.playLevelUp();
+      document.getElementById('event-dialog-title').textContent = fest.title;
+      document.getElementById('event-dialog-desc').textContent = fest.desc;
+      const box = document.getElementById('event-dialog-choices'); box.innerHTML = '';
+      const choices = [
+        { label: fest.grandLabel, can: this.canAfford(fest.grandCost), run: () => fest.runGrand(this) },
+        { label: '舉辦溫馨小鎮同樂會（免費 → 幸福 +5% ＋ 節慶燈火）', can: true, run: () => fest.runCozy(this) }
+      ];
+      choices.forEach((ch, i) => {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'wood-btn choice-btn';
+        if (i === 0) btn.autofocus = true;
+        btn.disabled = !ch.can;
+        btn.textContent = ch.can ? ch.label : `${ch.label}（資源不足）`;
+        btn.addEventListener('click', () => {
+          const msg = ch.run();
+          this.sfx.playLevelUp();
+          this.spawnBurst(this.cam.x, this.cam.y - 20, '#ffd84d', 28);
+          this.recomputeTownMetrics(); this.checkQuests(); this.refreshHud(); this.refreshBuildDock();
+          dlg.close(); this.showToast(msg);
+          this.setSpeed(this.prevSpeedBeforeModal || 1);
+        });
+        box.appendChild(btn);
+      });
+      dlg.showModal();
+    }
+
+    capturePostcard() {
+      this.render();
+      const src = this.canvas;
+      const pad = 22, barH = 44;
+      const w = Math.min(1280, src.width || 1280), h = Math.min(800, src.height || 720);
+      const [pc, pctx] = makeCanvas(w + pad * 2, h + pad * 2 + barH);
+      // Warm storybook oak + parchment postcard frame
+      pctx.fillStyle = '#5e381b';
+      pctx.fillRect(0, 0, pc.width, pc.height);
+      pctx.fillStyle = '#f5e7c8';
+      pctx.fillRect(6, 6, pc.width - 12, pc.height - 12);
+      pctx.strokeStyle = '#9c6e3b'; pctx.lineWidth = 3;
+      pctx.strokeRect(12, 12, pc.width - 24, pc.height - 24);
+      pctx.drawImage(src, 0, 0, src.width, src.height, pad, pad, w, h);
+      pctx.strokeStyle = '#4a2b14'; pctx.lineWidth = 3;
+      pctx.strokeRect(pad, pad, w, h);
+
+      // Postcard footer stamp
+      const fy = pad + h + 28;
+      const lv = TOWN_LEVELS[this.townLv - 1], sName = SEASONS[this.seasonIdx].name;
+      pctx.fillStyle = '#3d220e';
+      pctx.font = 'bold 20px sans-serif'; pctx.textAlign = 'left';
+      pctx.fillText(`🏡 ${this.townName || '像素微鎮'}  •  Lv.${lv.lv} ${lv.title}`, pad + 6, fy);
+      pctx.font = 'bold 14px sans-serif'; pctx.textAlign = 'right'; pctx.fillStyle = '#6b4523';
+      pctx.fillText(`第 ${this.year} 年 ${sName}季第 ${this.dayInSeason} 日  |  居民 ${this.citizens.length}/${this.popCap}  |  幸福 ${this.happiness}%`, pad + w - 6, fy - 1);
+
+      const url = pc.toDataURL('image/png');
+      disposeCanvas(pc);
+      const a = document.createElement('a');
+      a.href = url; a.download = `pixeltown-postcard-y${this.year}-d${this.totalDays}.png`;
+      a.click();
+      this.sfx.playCoin();
+      this.showToast(`📷 已儲存【${this.townName || '像素微鎮'}】高畫質像素明信片！`);
+      return true;
+    }
+
+    openRenameDialog() {
+      const dlg = document.getElementById('rename-dialog');
+      const inp = document.getElementById('rename-input');
+      if (!dlg || !inp) return;
+      inp.value = this.townName || '像素微鎮';
+      dlg.showModal();
+      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    }
+
+    getActiveCommission() {
+      return COMMISSION_POOL[this.activeCommissionIdx % COMMISSION_POOL.length];
+    }
+
+    claimCommission() {
+      const cm = this.getActiveCommission();
+      const [cur, max] = cm.progress(this);
+      if (cur < max) return false;
+      const rew = [];
+      for (const [k, v] of Object.entries(cm.reward || {})) {
+        this.res[k] = (this.res[k] || 0) + v;
+        rew.push(`+${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : k === 'stone' ? '石' : '糧'}`);
+      }
+      this.commissionsDone++;
+      this.activeCommissionIdx = (this.activeCommissionIdx + 1) % COMMISSION_POOL.length;
+      this.sfx.playLevelUp();
+      this.spawnBurst(this.cam.x, this.cam.y - 16, '#ffe052', 20);
+      this.showToast(`🏆 商會委託完成「${cm.title}」！獲得 ${rew.join(' ')}`);
+      this.refreshHud(); this.refreshBuildDock(); this.refreshQuests();
+      return true;
+    }
+
+    refreshEcoAlerts() {
+      const el = document.getElementById('eco-alerts');
+      if (!el) return;
+      const pills = [];
+      const wishing = this.citizens.filter(c => c.wish);
+      if (wishing.length) {
+        pills.push({ cls: 'wish', label: `💛 居民許願(${wishing.length})`, run: () => {
+          const c = wishing[0], wp = this.isoToWorld(c.x, c.y);
+          this.cam.x = wp.x; this.cam.y = wp.y; this.clampCamera();
+          this.selectedEntity = { type: 'citizen', id: c.id }; this.refreshInspector(); this.drawMinimap();
+        }});
+      }
+      let pitTile = null, pitCount = 0, stumpTile = null, stumpCount = 0;
+      for (let y = 0; y < MAP_SIZE; y++) for (let x = 0; x < MAP_SIZE; x++) {
+        const t = this.terrain[y][x], idx = this.resIdx(x, y);
+        if (t === TERRAIN.ROCK && this.resAmt[idx] === 0) { pitCount++; if (!pitTile) pitTile = [x, y]; }
+        else if (t === TERRAIN.FOREST && this.resStage[idx] === RES_STAGE.STUMP) { stumpCount++; if (!stumpTile) stumpTile = [x, y]; }
+      }
+      if (pitCount) {
+        pills.push({ cls: '', label: `⛏️ 礦坑整地(${pitCount})`, run: () => {
+          const [x, y] = pitTile, wp = this.isoToWorld(x + 0.5, y + 0.5);
+          this.cam.x = wp.x; this.cam.y = wp.y; this.clampCamera();
+          this.selectedEntity = { type: 'resource', kind: 'rock', gx: x, gy: y }; this.refreshInspector(); this.drawMinimap();
+        }});
+      }
+      const resting = this.fishShoals.filter(s => s.resting);
+      if (resting.length) {
+        pills.push({ cls: '', label: `🎣 魚群休漁(${resting.length})`, run: () => {
+          const s = resting[0], wp = this.isoToWorld(s.gx + 0.5, s.gy + 0.5);
+          this.cam.x = wp.x; this.cam.y = wp.y; this.clampCamera();
+          this.selectedEntity = { type: 'resource', kind: 'fish', gx: s.gx, gy: s.gy }; this.refreshInspector(); this.drawMinimap();
+        }});
+      }
+      if (stumpCount && pills.length < 3) {
+        pills.push({ cls: '', label: `🪵 樹樁補種(${stumpCount})`, run: () => {
+          const [x, y] = stumpTile, wp = this.isoToWorld(x + 0.5, y + 0.5);
+          this.cam.x = wp.x; this.cam.y = wp.y; this.clampCamera();
+          this.selectedEntity = { type: 'resource', kind: 'forest', gx: x, gy: y }; this.refreshInspector(); this.drawMinimap();
+        }});
+      }
+      el.innerHTML = '';
+      for (const p of pills.slice(0, 3)) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = `alert-pill ${p.cls}`;
+        btn.textContent = p.label;
+        btn.addEventListener('click', () => { this.sfx.playClick(); p.run(); });
+        el.appendChild(btn);
+      }
     }
 
     tickProductionSlice(fraction) {
@@ -3838,6 +4274,22 @@
       }
       ctx.globalAlpha = 1;
 
+      // 5.5 Seasonal Festival Celebration Lanterns / Sparkles
+      if (this.festivalActiveTimer > 0) {
+        const col = this.seasonIdx === 0 ? '#ffb7d5' : this.seasonIdx === 1 ? '#ffd866' : this.seasonIdx === 2 ? '#ffa64d' : '#a8e6ff';
+        for (let fi = 0; fi < 14; fi++) {
+          const seed = fi * 97.3;
+          const fx = this.cam.x + Math.sin(seed + this.animTime * 0.45) * 320;
+          const fy = this.cam.y + 180 - ((this.animTime * 28 + fi * 43) % 380);
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.78;
+          ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff9db';
+          ctx.fillRect(Math.round(fx - 1), Math.round(fy - 1), 2, 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+
       // 6. Day/Night & Warm Lantern Halos
       this.drawLighting(ctx, halfW, halfH, nightAlpha);
       ctx.restore();
@@ -3892,19 +4344,32 @@
           ctx.drawImage(this.atlas.farmStages[st], sx - HW, sy - HH - 14);
         }
       } else {
+        const def = BUILDINGS[b.type];
         const faded = this.shouldFadeBuilding(b, sx, sy);
         if (faded) { ctx.save(); ctx.globalAlpha = this.xrayMode ? 0.46 : 0.38; }
 
         // Soft ground contact shadow beneath Atlas buildings
-        if (this.atlas.sheetReady && b.type !== 'park') {
+        if (this.atlas.sheetReady && b.type !== 'park' && b.type !== 'deco_veggie') {
           ctx.fillStyle = 'rgba(28, 18, 10, 0.20)';
           ctx.beginPath();
-          ctx.ellipse(sx + 2, sy + (b.w === 2 ? 10 : 5), b.w * 23, b.h * 11, 0, 0, Math.PI * 2);
+          if (def.cat === 'decor') {
+            ctx.ellipse(sx + 1, sy + 4, b.type === 'deco_lantern' ? 7 : 13, b.type === 'deco_lantern' ? 3 : 5, 0, 0, Math.PI * 2);
+          } else {
+            ctx.ellipse(sx + 2, sy + (b.w === 2 ? 10 : 5), b.w * 23, b.h * 11, 0, 0, Math.PI * 2);
+          }
           ctx.fill();
         }
 
-        const drawn = this.atlas.drawAtlasSprite(ctx, b.type, sx, sy);
-        if (!drawn) {
+        let spriteKey = def.spriteKey || b.type;
+        if (b.type === 'deco_tree') {
+          spriteKey = this.seasonIdx === 2 ? 'tree_autumn' : this.seasonIdx === 3 ? 'tree_winter' : 'tree_apple';
+        }
+        if (b.type === 'deco_lantern') this._lanternPos.push(sx, sy - 22);
+
+        if (def.isWonder && (b.level || 1) === 1 && !faded) { ctx.save(); ctx.globalAlpha = 0.78; }
+        const drawn = this.atlas.drawAtlasSprite(ctx, spriteKey, sx, sy);
+        if (def.isWonder && (b.level || 1) === 1 && !faded) ctx.restore();
+        if (!drawn && this.atlas.buildings[b.type]) {
           const entry = this.atlas.buildings[b.type];
           ctx.drawImage(entry.canvas, sx - entry.ax, sy - entry.ay);
         }
@@ -3961,9 +4426,15 @@
         if (faded) ctx.restore();
       }
 
-      // Upgraded Building Star Crest (Lv.2 ★ / Lv.3 ★★)
+      // Upgraded Building Star Crest (Lv.2 ★ / Lv.3 ★★) or Wonder Stage Badge
       const lv = b.level || 1;
-      if (lv >= 2) {
+      if (b.type === 'wonder') {
+        const starY = sy - 76;
+        const label = lv >= 3 ? '👑 奇觀' : `🏛️ ${lv}/3`;
+        ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#3d210b'; ctx.fillText(label, sx + 1, starY + 1);
+        ctx.fillStyle = lv >= 3 ? '#ffe052' : '#fff3c4'; ctx.fillText(label, sx, starY);
+      } else if (lv >= 2) {
         const starY = sy - (b.type === 'farm' ? 22 : b.w > 1 ? 66 : 50);
         const stars = lv === 3 ? '★★' : '★';
         ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
@@ -4105,9 +4576,12 @@
       const { gx, gy } = this.hoverTile;
       if (gx < 0 || gy < 0 || gx >= MAP_SIZE || gy >= MAP_SIZE) return;
       if (this.mode === 'demolish') { this.strokeIsoFootprint(ctx, gx, gy, 1, 1, '#ff7b6b', 2.0, 'rgba(220, 68, 52, 0.35)'); return; }
-      if (this.mode === 'build' && this.selectedBuildId) {
+      if ((this.mode === 'build' || this.mode === 'relocate') && this.selectedBuildId) {
         const def = BUILDINGS[this.selectedBuildId];
-        const ok = this.canPlace(this.selectedBuildId, gx, gy).ok && this.canAfford(def.cost);
+        const isReloc = this.mode === 'relocate';
+        const relB = isReloc ? this.getBuildingById(this.relocateId) : null;
+        const costCheck = isReloc ? (relB ? this.getRelocateCost(relB) : { gold: 0 }) : def.cost;
+        const ok = this.canPlace(this.selectedBuildId, gx, gy, isReloc ? this.relocateId : -1).ok && this.canAfford(costCheck);
         const cx = gx + (def.w - 1) / 2, cy = gy + (def.h - 1) / 2;
         const sx = Math.round((cx - cy) * HW), sy = Math.round((cx + cy) * HH);
 
@@ -4121,17 +4595,18 @@
         this.strokeIsoFootprint(ctx, gx, gy, def.w, def.h, ok ? '#a8f788' : '#ff7b6b', 2.0, ok ? 'rgba(120, 225, 100, 0.25)' : 'rgba(230, 70, 52, 0.36)');
 
         ctx.globalAlpha = 0.82;
+        const gKey = def.spriteKey || this.selectedBuildId;
         if (def.isRoad) {
           const src = def.isRoad === ROAD.BRIDGE ? this.atlas.roads.bridgeX : this.atlas.roads[def.isRoad][15];
           ctx.drawImage(src, sx - HW, sy - HH - (def.isRoad === ROAD.BRIDGE ? 7 : 0));
-        } else if (!this.atlas.drawAtlasSprite(ctx, this.selectedBuildId, sx, sy)) {
+        } else if (!this.atlas.drawAtlasSprite(ctx, gKey, sx, sy) && this.atlas.buildings[this.selectedBuildId]) {
           const entry = this.atlas.buildings[this.selectedBuildId];
           ctx.drawImage(entry.canvas, sx - entry.ax, sy - entry.ay);
         }
         ctx.globalAlpha = 1;
 
         if (ok && !def.isRoad) {
-          const adj = this.evaluateAdjacency(this.selectedBuildId, gx, gy);
+          const adj = this.evaluateAdjacency(this.selectedBuildId, gx, gy, isReloc ? this.relocateId : -1, relB ? (relB.level || 1) : 1);
           for (const lk of adj.links) {
             const p1 = this.isoToWorld(lk.x1 - 0.5, lk.y1 - 0.5), p2 = this.isoToWorld(lk.x2 - 0.5, lk.y2 - 0.5);
             ctx.strokeStyle = lk.pos ? '#ffe266' : '#ff7b6b'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
@@ -4274,7 +4749,9 @@
       setD('delta-gold', this.dailyDelta.gold); setD('delta-wood', this.dailyDelta.wood);
       setD('delta-stone', this.dailyDelta.stone); setD('delta-food', this.dailyDelta.food);
       const lv = TOWN_LEVELS[this.townLv - 1];
-      document.getElementById('town-lv-badge').textContent = `Lv.${lv.lv} ${lv.title}`;
+      const badge = document.getElementById('town-lv-badge');
+      badge.textContent = `Lv.${lv.lv} ${lv.title}`;
+      badge.title = `${this.townName || '像素微鎮'}（點擊自訂小鎮名稱）`;
       this.refreshClock();
     }
 
@@ -4346,7 +4823,19 @@
       const box = document.getElementById('quest-list');
       const active = QUESTS.filter(q => !this.completedQuests.includes(q.id)).slice(0, 2);
       if (!active.length) {
-        box.innerHTML = `<div class="quest-item"><div class="quest-title">👑 全部目標達成！</div><div class="quest-desc">你已打造出夢幻的 2.5D 田園樂土！</div></div>`;
+        const cm = this.getActiveCommission();
+        const [cur, max] = cm.progress(this), pct = Math.min(100, Math.round((cur / max) * 100));
+        const rew = Object.entries(cm.reward).map(([k, v]) => `+${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : k === 'stone' ? '石' : '糧'}`).join(' ');
+        const ready = cur >= max;
+        box.innerHTML = `
+          <div class="quest-item">
+            <div class="quest-title"><span>${cm.title}</span><span>${cur}/${max}</span></div>
+            <div class="quest-desc">${cm.desc}</div>
+            <div class="quest-bar"><div class="quest-bar-fill" style="width:${pct}%"></div></div>
+            <div class="quest-reward">商會委託（已完成 ${this.commissionsDone}）・獎勵：${rew}</div>
+            ${ready ? `<button id="btn-claim-comm" type="button" class="wood-btn active" style="width:100%;margin-top:5px;padding:2px 6px;font-size:11px;">🎁 領取委託獎勵</button>` : ''}
+          </div>`;
+        box.querySelector('#btn-claim-comm')?.addEventListener('click', () => this.claimCommission());
         return;
       }
       box.innerHTML = active.map(q => {
@@ -4366,8 +4855,9 @@
         if (!b) { this.selectedEntity = null; panel.classList.remove('visible'); return; }
         const def = BUILDINGS[b.type], lv = b.level || 1;
         const lvMult = this.getLevelMult(lv);
-        const popTotal = def.popCap ? def.popCap + this.getLevelPopBonus(def, lv) : 0;
-        const happyTotal = (def.happyBonus || 0) + this.getLevelHappyBonus(lv);
+        const ws = def.isWonder ? WONDER_STAGES[Math.min(2, lv - 1)] : null;
+        const popTotal = def.isWonder ? ws.popCap : (def.popCap ? def.popCap + this.getLevelPopBonus(def, lv) : 0);
+        const happyTotal = def.isWonder ? ws.happy : ((def.happyBonus || 0) + (def.noUpgrade ? 0 : this.getLevelHappyBonus(lv)));
         const prodRows = Object.entries(def.prod || {}).map(([k, v]) => {
           const eff = v > 0 ? Math.round(v * b.comboMult * lvMult * 10) / 10 : v;
           const lbl = k === 'gold' ? '金幣' : k === 'wood' ? '木材' : k === 'stone' ? '石材' : '糧食';
@@ -4375,33 +4865,49 @@
         }).join('');
         const comboHtml = b.combos.length
           ? b.combos.map(c => `<span class="combo-chip ${c.pos ? 'pos' : 'neg'}">${c.text}</span>`).join('')
-          : '<span style="color:#7d5f42;font-size:11px;">鋪設道路或搭配風車／噴泉可觸發相性加成</span>';
+          : (def.cat === 'decor' ? '<span style="color:#3e7828;font-size:11px;">🌸 自動美化 3.2 格內鄰近住宅（+8% 魅力）</span>' : '<span style="color:#7d5f42;font-size:11px;">鋪設道路或搭配風車／噴泉可觸發相性加成</span>');
 
         const upgCost = this.getUpgradeCost(b);
         const canUpg = upgCost && this.canAfford(upgCost);
-        const nextHint = lv === 1
-          ? `產出 +45%${def.popCap ? `、人口 +${this.getLevelPopBonus(def, 2)}` : ''}、幸福 +2%`
-          : `產出達 200%${def.popCap ? `、人口 +${this.getLevelPopBonus(def, 3)}` : ''}、幸福 +5%`;
-        const upgBlock = upgCost
-          ? `<div class="upgrade-box">
-               <div style="font-weight:900;color:#7a4410;">⬆ 升級至 Lv.${lv + 1} ${'★'.repeat(lv)}</div>
-               <div style="color:#6e4e32;margin:2px 0 6px;">${nextHint}</div>
-               <button id="insp-upgrade" type="button" class="wood-btn brass" style="width:100%;" ${canUpg ? '' : 'disabled'}>⬆ 升級（${fmtCost(upgCost)}）</button>
-             </div>`
-          : `<div class="upgrade-box" style="text-align:center;font-weight:900;color:#9c6010;">👑 已達最高等級 Lv.3 ★★</div>`;
+        let upgBlock = '';
+        if (def.isWonder) {
+          upgBlock = upgCost
+            ? `<div class="upgrade-box">
+                 <div style="font-weight:900;color:#7a4410;">🏛️ 奇觀工程：階段 ${lv}/3【${ws.name}】</div>
+                 <div style="color:#6e4e32;margin:2px 0 6px;">${ws.nextDesc}</div>
+                 <button id="insp-upgrade" type="button" class="wood-btn brass" style="width:100%;" ${canUpg ? '' : 'disabled'}>🔨 推進至階段 ${lv + 1}/3（${fmtCost(upgCost)}）</button>
+               </div>`
+            : `<div class="upgrade-box" style="text-align:center;font-weight:900;color:#9c6010;">👑 奇觀已完工！全鎮產出 +20%</div>`;
+        } else if (!def.noUpgrade) {
+          const nextHint = lv === 1
+            ? `產出 +45%${def.popCap ? `、人口 +${this.getLevelPopBonus(def, 2)}` : ''}、幸福 +2%`
+            : `產出達 200%${def.popCap ? `、人口 +${this.getLevelPopBonus(def, 3)}` : ''}、幸福 +5%`;
+          upgBlock = upgCost
+            ? `<div class="upgrade-box">
+                 <div style="font-weight:900;color:#7a4410;">⬆ 升級至 Lv.${lv + 1} ${'★'.repeat(lv)}</div>
+                 <div style="color:#6e4e32;margin:2px 0 6px;">${nextHint}</div>
+                 <button id="insp-upgrade" type="button" class="wood-btn brass" style="width:100%;" ${canUpg ? '' : 'disabled'}>⬆ 升級（${fmtCost(upgCost)}）</button>
+               </div>`
+            : `<div class="upgrade-box" style="text-align:center;font-weight:900;color:#9c6010;">👑 已達最高等級 Lv.3 ★★</div>`;
+        }
+
+        const relCost = this.getRelocateCost(b);
+        const relLabel = relCost.gold > 0 ? `📦 搬遷 ${relCost.gold}G` : '📦 搬遷(免費)';
+        const titleTag = def.isWonder ? `<span class="lv-stars">${lv >= 3 ? '👑 完工' : `階段 ${lv}/3`}</span>` : def.noUpgrade ? '' : `<span class="lv-stars">Lv.${lv}${lv > 1 ? ' ' + '★'.repeat(lv - 1) : ''}</span>`;
 
         panel.innerHTML = `
-          <div class="insp-banner"><span>🏡 建築檢視</span><button id="insp-close" type="button" class="wood-btn" style="padding:1px 6px;">✕</button></div>
+          <div class="insp-banner"><span>${def.cat === 'decor' ? '🌸 造景檢視' : def.isWonder ? '🏛️ 奇觀工程' : '🏡 建築檢視'}</span><button id="insp-close" type="button" class="wood-btn" style="padding:1px 6px;">✕</button></div>
           <div class="insp-body parchment-plate">
             <div class="insp-portrait-wrap">
               <img class="insp-portrait" src="${this.atlas.getThumbnailUrl(b.type)}" alt="${def.name}" width="84" height="68" />
-              <div class="insp-name">${def.name} <span class="lv-stars">Lv.${lv}${lv > 1 ? ' ' + '★'.repeat(lv - 1) : ''}</span></div>
-              <div class="insp-sub">座標 (${b.x}, ${b.y}) ・ 總倍率 ${Math.round(b.comboMult * lvMult * 100)}%</div>
+              <div class="insp-name">${def.name} ${titleTag}</div>
+              <div class="insp-sub">座標 (${b.x}, ${b.y})${def.noUpgrade ? ' ・ 田園造景' : ` ・ 總倍率 ${Math.round(b.comboMult * lvMult * 100)}%`}</div>
             </div>
             <div class="insp-section">
               ${popTotal ? `<div class="insp-row"><span>人口上限</span><strong>+${popTotal} 人</strong></div>` : ''}
               ${def.jobs ? `<div class="insp-row"><span>工作人力</span><strong>${b.workers}/${def.jobs} 人</strong></div>` : ''}
               ${happyTotal ? `<div class="insp-row"><span>幸福度貢獻</span><strong>+${happyTotal}%</strong></div>` : ''}
+              ${def.isWonder && ws.prodMult > 1 ? `<div class="insp-row"><span>奇觀全鎮光環</span><strong style="color:#2b6e1b;">+${Math.round((ws.prodMult - 1) * 100)}% 產出</strong></div>` : ''}
               ${prodRows}
             </div>
             <div class="insp-section">
@@ -4409,12 +4915,14 @@
               <div>${comboHtml}</div>
             </div>
             ${upgBlock}
-            <div style="margin-top:8px;display:flex;gap:6px;">
-              <button id="insp-demolish" type="button" class="wood-btn warn" style="flex:1;">🪓 拆除（返還 50%）</button>
+            <div style="margin-top:8px;display:flex;gap:5px;">
+              <button id="insp-relocate" type="button" class="wood-btn" style="flex:1;" ${this.canAfford(relCost) ? '' : 'disabled'}>${relLabel}</button>
+              <button id="insp-demolish" type="button" class="wood-btn warn" style="flex:1;">🪓 拆除</button>
             </div>
           </div>`;
         panel.querySelector('#insp-close').addEventListener('click', () => { this.selectedEntity = null; this.refreshInspector(); });
         panel.querySelector('#insp-upgrade')?.addEventListener('click', () => { this.upgradeBuilding(b); });
+        panel.querySelector('#insp-relocate')?.addEventListener('click', () => { this.startRelocate(b.id); });
         panel.querySelector('#insp-demolish').addEventListener('click', () => { this.tryDemolishAt(b.x, b.y); });
         panel.classList.add('visible');
       } else if (this.selectedEntity.type === 'citizen') {
@@ -4641,36 +5149,70 @@
 
     openStatsDialog() {
       const nextLv = TOWN_LEVELS[this.townLv] || null;
-      document.getElementById('stats-dialog-body').innerHTML = `
+      const safeName = String(this.townName || '像素微鎮').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      const resMeta = [
+        { k: 'gold', icon: '🪙', label: '金幣' },
+        { k: 'wood', icon: '🪵', label: '木材' },
+        { k: 'stone', icon: '🪨', label: '石材' },
+        { k: 'food', icon: '🌾', label: '糧食' },
+      ];
+      const ledgerHtml = resMeta.map(m => {
+        const items = (this.ledger?.[m.k] || []).slice(0, 4);
+        const net = this.dailyDelta?.[m.k] || 0;
+        const netCls = net >= 0 ? 'pos' : 'neg';
+        const netStr = (net >= 0 ? '+' : '') + net;
+        const rows = items.length
+          ? items.map(it => `<div class="ledger-row"><span>${it.name}</span><span class="${it.val >= 0 ? 'pos' : 'neg'}">${it.val >= 0 ? '+' : ''}${it.val}</span></div>`).join('')
+          : `<div class="ledger-row" style="opacity:0.65;"><span>尚無收支</span><span>0</span></div>`;
+        return `<div class="ledger-col"><div class="ledger-head"><span>${m.icon} ${m.label}</span><span class="${netCls}">${netStr}/日</span></div>${rows}</div>`;
+      }).join('');
+      const body = document.getElementById('stats-dialog-body');
+      body.innerHTML = `
         <div class="stat-grid">
-          <div class="stat-card"><div class="stat-label">城鎮評級</div><div class="stat-num">Lv.${this.townLv} ${TOWN_LEVELS[this.townLv - 1].title}</div></div>
-          <div class="stat-card"><div class="stat-label">累計天數</div><div class="stat-num">第 ${this.totalDays} 天</div></div>
+          <div class="stat-card">
+            <div class="stat-label" style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+              <span>🏡 ${safeName}</span>
+              <button type="button" id="btn-stats-rename" class="wood-btn" style="padding:1px 6px;font-size:10.5px;">🏷️ 改名</button>
+            </div>
+            <div class="stat-num">Lv.${this.townLv} ${TOWN_LEVELS[this.townLv - 1].title}</div>
+          </div>
+          <div class="stat-card"><div class="stat-label">累計天數 / 慶典</div><div class="stat-num">第 ${this.totalDays} 天 ・ 🏮 ${this.festivalsHeld || 0}</div></div>
           <div class="stat-card"><div class="stat-label">建築 / 道路格數</div><div class="stat-num">${this.buildings.length} 棟 / ${this.countRoads()} 格</div></div>
           <div class="stat-card"><div class="stat-label">居民 / 幸福度</div><div class="stat-num">${this.citizens.length}/${this.popCap} 人 / ${this.happiness}%</div></div>
           <div class="stat-card"><div class="stat-label">特色街區解鎖</div><div class="stat-num">🏅 ${this.discoveredDistricts.length} / ${DISTRICT_COMBOS.length}</div></div>
-          <div class="stat-card"><div class="stat-label">願望 / 商船成交</div><div class="stat-num">💛 ${this.wishesFulfilled} ・ ⛵ ${this.tradesCompleted}</div></div>
+          <div class="stat-card"><div class="stat-label">願望 / 商船 / 委託</div><div class="stat-num">💛 ${this.wishesFulfilled} ・ ⛵ ${this.tradesCompleted} ・ 📜 ${this.commissionsDone || 0}</div></div>
         </div>
+        <details class="ledger-details">
+          <summary>📊 每日資源收支明細（點此展開 / 收合）</summary>
+          <div class="ledger-grid">${ledgerHtml}</div>
+        </details>
         ${nextLv ? `<div class="stat-card" style="margin-bottom:8px;"><div class="stat-label">下一等級目標：Lv.${nextLv.lv}【${nextLv.title}】</div><div style="margin-top:3px;font-weight:800;font-size:12px;">人口 ≥ ${nextLv.pop} 人（目前 ${this.citizens.length}） ・ 幸福度 ≥ ${nextLv.happy}%（目前 ${this.happiness}%）${nextLv.bell ? ' ・ 建有城鎮大鐘樓' : ''}</div></div>` : `<div class="stat-card" style="margin-bottom:8px;"><strong>👑 恭喜！你已建成最高評級「傳說樂土」！</strong></div>`}
         <h2 style="margin:0 0 4px;font-size:13.5px;">🌿 田園經營與進階玩法秘訣</h2>
         <ul style="margin:0 0 8px;padding-left:18px;line-height:1.45;font-size:12px;">
-          <li><strong>溫馨永續自然資源</strong>：點擊樹林、石脈或河面魚群可查看儲量；林木砍伐後會自然復育（或補種樹苗），石脈採空可平整蓋房（Lv.2+ 採石場享深層礦井保底），豐漁點休漁後自動回游！</li>
-          <li><strong>街區共鳴圖鑑</strong>：點擊上方 <strong>🏅 街區</strong> 查看 6 大特色街區組合，解鎖永久全鎮加成。</li>
-          <li><strong>建築星級升級</strong>：點選任意建築可由 Lv.1 升至 <strong>Lv.3 ★★</strong>，產量翻倍並擴增人口上限。</li>
-          <li><strong>居民願望與河道商船</strong>：留意頭頂閃爍 <strong>!</strong> 氣泡的居民，以及定期停靠橋旁的 <strong>⛵ 商船</strong>！</li>
+          <li><strong>搬遷與復原</strong>：點選任意建築可按 <strong>📦 搬遷</strong> 保留星級移位；誤建誤拆可用 <strong>↩ 復原</strong> 或 <span class="kbd">Ctrl+Z</span> 退回。</li>
+          <li><strong>造景美化與奇觀</strong>：<strong>🌸 造景</strong> 讓鄰近民宅幸福 <strong>+8%</strong>；Lv.2 可蓋 3 階段 <strong>🏛️ 四季天文奇觀</strong>。</li>
+          <li><strong>溫馨永續生態</strong>：留意任務欄下方的生態導航膠囊，可一鍵定位居民許願、礦坑整地、休漁回游與樹樁補種。</li>
+          <li><strong>四季慶典與明信片</strong>：每季第 5 天黃昏觸發慶典；小地圖旁 <strong>📷</strong> 可一鍵拍下專屬田園明信片！</li>
         </ul>
         <h2 style="margin:0 0 4px;font-size:13.5px;">⌨️ 操作快捷鍵</h2>
         <div style="display:flex;flex-wrap:wrap;gap:6px 8px;font-size:11.5px;">
           <span><span class="kbd">WASD</span> / 拖曳平移</span><span><span class="kbd">滾輪</span> 縮放</span>
           <span><span class="kbd">Space</span> 暫停</span><span><span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 調速</span>
-          <span><span class="kbd">X</span> 拆除</span><span><span class="kbd">T</span> 透視</span><span><span class="kbd">Esc</span> / 右鍵取消</span><span><span class="kbd">C</span> 回中心</span>
+          <span><span class="kbd">Ctrl+Z</span> 復原</span><span><span class="kbd">X</span> 拆除</span><span><span class="kbd">T</span> 透視</span><span><span class="kbd">Esc</span> / 右鍵取消</span><span><span class="kbd">C</span> 回中心</span>
         </div>`;
+      body.querySelector('#btn-stats-rename')?.addEventListener('click', () => {
+        this.sfx.playClick();
+        document.getElementById('stats-dialog').close();
+        this.openRenameDialog();
+      });
       document.getElementById('stats-dialog').showModal();
     }
 
     setMode(mode, buildId = null) {
+      if (mode !== 'relocate') this.relocateId = null;
       this.mode = mode; this.selectedBuildId = buildId;
       this.canvas.classList.remove('mode-build', 'mode-demolish');
-      if (mode === 'build') this.canvas.classList.add('mode-build');
+      if (mode === 'build' || mode === 'relocate') this.canvas.classList.add('mode-build');
       else if (mode === 'demolish') this.canvas.classList.add('mode-demolish');
       document.getElementById('tool-inspect').classList.toggle('active', mode === 'inspect');
       document.getElementById('tool-demolish').classList.toggle('active', mode === 'demolish');
@@ -4696,6 +5238,9 @@
     serialize() {
       return JSON.stringify({
         v: 3, seed: this.seed, res: this.res, townLv: this.townLv, eventHappyBoost: this.eventHappyBoost,
+        townName: this.townName || '像素微鎮',
+        festivalYearSeason: this.festivalYearSeason || '', festivalsHeld: this.festivalsHeld || 0,
+        commissionsDone: this.commissionsDone || 0, activeCommissionIdx: this.activeCommissionIdx || 0,
         year: this.year, seasonIdx: this.seasonIdx, dayInSeason: this.dayInSeason, totalDays: this.totalDays,
         hour: this.hour, weather: this.weather, completedQuests: this.completedQuests, nextId: this.nextId,
         discoveredDistricts: this.discoveredDistricts, wishesFulfilled: this.wishesFulfilled, tradesCompleted: this.tradesCompleted,
@@ -4715,6 +5260,13 @@
       if (!data || data.v !== 3 || !Array.isArray(data.terrain) || data.terrain.length !== MAP_SIZE) throw new Error('格式不符');
       this.seed = data.seed || 1; this.res = { gold: 450, wood: 80, stone: 42, food: 85, ...data.res };
       this.townLv = data.townLv || 1; this.eventHappyBoost = data.eventHappyBoost || 0;
+      this.townName = (typeof data.townName === 'string' && data.townName.trim()) ? data.townName.trim().slice(0, 14) : '像素微鎮';
+      this.festivalYearSeason = typeof data.festivalYearSeason === 'string' ? data.festivalYearSeason : '';
+      this.festivalActiveTimer = 0;
+      this.festivalsHeld = data.festivalsHeld || 0;
+      this.commissionsDone = data.commissionsDone || 0;
+      this.activeCommissionIdx = data.activeCommissionIdx || 0;
+      this.undoStack = []; this.relocateId = null; this.refreshUndoButton?.();
       this.year = data.year || 1; this.seasonIdx = data.seasonIdx || 0;
       this.dayInSeason = data.dayInSeason || 1; this.totalDays = data.totalDays || 1;
       this.hour = typeof data.hour === 'number' ? data.hour : 10.5;
@@ -4774,8 +5326,23 @@
     initUI() {
       [0,1,2,4].forEach(s => document.getElementById(`spd-${s}`).addEventListener('click', () => { this.sfx.playClick(); this.setSpeed(s); }));
       document.getElementById('tool-inspect').addEventListener('click', () => { this.sfx.playClick(); this.setMode('inspect'); });
+      document.getElementById('tool-undo')?.addEventListener('click', () => { this.undoLastAction(); });
       document.getElementById('tool-xray').addEventListener('click', () => { this.sfx.playClick(); this.toggleXray(); });
       document.getElementById('tool-demolish').addEventListener('click', () => { this.sfx.playClick(); this.setMode('demolish'); });
+      document.getElementById('town-lv-badge')?.addEventListener('click', () => { this.sfx.playClick(); this.openRenameDialog(); });
+      const applyRename = () => {
+        const inp = document.getElementById('rename-input');
+        const val = (inp?.value || '').trim().slice(0, 14);
+        if (!val) { this.sfx.playError(); this.showToast('請輸入小鎮名稱'); return; }
+        this.townName = val;
+        document.getElementById('rename-dialog').close();
+        this.refreshHud();
+        this.saveToStorage(true);
+        this.sfx.playLevelUp();
+        this.showToast(`🏡 小鎮已更名為「${this.townName}」！`);
+      };
+      document.getElementById('act-rename-save')?.addEventListener('click', applyRename);
+      document.getElementById('rename-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyRename(); } });
       document.getElementById('btn-sfx').addEventListener('click', e => { this.sfx.sfxOn = !this.sfx.sfxOn; e.currentTarget.textContent = this.sfx.sfxOn ? '🔊' : '🔇'; e.currentTarget.classList.toggle('active', this.sfx.sfxOn); if (this.sfx.sfxOn) this.sfx.playClick(); });
       document.getElementById('btn-bgm').addEventListener('click', e => { const on = this.sfx.toggleBgm(); e.currentTarget.textContent = on ? '♪ 開' : '♪ 關'; e.currentTarget.classList.toggle('active', on); });
       document.getElementById('btn-toggle-quest').addEventListener('click', e => { const b = document.getElementById('quest-box'); b.classList.toggle('collapsed'); e.currentTarget.textContent = b.classList.contains('collapsed') ? '展開' : '收合'; });
@@ -4803,6 +5370,7 @@
       document.getElementById('btn-zoom-in').addEventListener('click', () => this.zoomBy(1.18));
       document.getElementById('btn-zoom-out').addEventListener('click', () => this.zoomBy(1 / 1.18));
       document.getElementById('btn-center').addEventListener('click', () => { const p = this.isoToWorld(MAP_SIZE / 2 + 1.2, MAP_SIZE / 2 - 0.3); this.cam.x = p.x; this.cam.y = p.y; this.drawMinimap(); });
+      document.getElementById('btn-postcard')?.addEventListener('click', () => { this.capturePostcard(); });
 
       if (!('closedBy' in HTMLDialogElement.prototype)) {
         const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
@@ -4844,7 +5412,7 @@
           return;
         }
         if (e.button === 1) { this.isPanning = true; this.panStart = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y }; this.canvas.classList.add('dragging'); return; }
-        if (this.mode === 'build' && this.selectedBuildId) { this.tryPlaceAt(t.gx, t.gy); if (BUILDINGS[this.selectedBuildId].dragPaint) this.isPainting = true; }
+        if ((this.mode === 'build' || this.mode === 'relocate') && this.selectedBuildId) { this.tryPlaceAt(t.gx, t.gy); if (this.mode === 'build' && BUILDINGS[this.selectedBuildId]?.dragPaint) this.isPainting = true; }
         else if (this.mode === 'demolish') { this.tryDemolishAt(t.gx, t.gy); this.isPainting = true; }
         else { this.isPanning = true; this.panStart = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y }; }
       });
@@ -4884,7 +5452,9 @@
 
       window.addEventListener('keydown', e => {
         if (document.querySelector('dialog[open]') || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
-        const k = e.key.toLowerCase(); this.keys.add(k);
+        const k = e.key.toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); this.undoLastAction(); return; }
+        this.keys.add(k);
         if (k === ' ') { e.preventDefault(); this.setSpeed(this.speed === 0 ? 1 : 0); }
         else if (k === '1') this.setSpeed(1);
         else if (k === '2') this.setSpeed(2);
