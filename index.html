@@ -124,15 +124,15 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 4px 6px;
-      padding: 4px 7px;
+      gap: 4px 5px;
+      padding: 4px 6px;
     }
-    #top-bar .wood-btn { padding: 3px 7px; font-size: 11.5px; }
+    #top-bar .wood-btn { padding: 3px 6px; font-size: 11px; }
 
     .top-left-strip {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       flex-wrap: wrap;
     }
 
@@ -140,19 +140,20 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 3px 9px;
-      padding: 3px 9px;
+      gap: 2px 7px;
+      padding: 2px 7px;
     }
 
     .res-item {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
 
-    .res-icon { width: 16px; height: 16px; image-rendering: pixelated; flex-shrink: 0; }
-    .res-val { font-weight: 900; font-size: 13px; color: var(--ink); }
+    .res-icon { width: 15px; height: 15px; image-rendering: pixelated; flex-shrink: 0; }
+    .res-val { font-weight: 900; font-size: 12.5px; color: var(--ink); }
     .res-delta { font-size: 10px; font-weight: 800; }
     .res-delta.pos { color: #367822; }
     .res-delta.neg { color: #b53224; }
@@ -163,8 +164,8 @@
       color: #ffffff;
       border: 2px solid var(--oak-border);
       box-shadow: inset 0 1px 0 #a8e882;
-      padding: 2px 7px;
-      font-size: 11px;
+      padding: 2px 6px;
+      font-size: 10.5px;
       font-weight: 900;
       border-radius: 4px;
       text-shadow: 0 1px 0 #264718;
@@ -174,23 +175,24 @@
     .time-cluster {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       flex-wrap: wrap;
     }
 
     .clock-plate {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 3px 10px;
+      gap: 5px;
+      padding: 2px 7px;
       font-variant-numeric: tabular-nums;
       font-weight: 900;
-      font-size: 12.5px;
+      font-size: 12px;
+      white-space: nowrap;
     }
 
     .sun-dial {
-      width: 28px;
-      height: 16px;
+      width: 26px;
+      height: 15px;
       border-radius: 16px 16px 2px 2px;
       border: 1.5px solid #5e391b;
       position: relative;
@@ -208,7 +210,11 @@
     }
 
     .speed-group { display: inline-flex; gap: 2px; }
-    .speed-group .wood-btn { padding: 3px 6px; font-size: 11px; min-width: 26px; }
+    .speed-group .wood-btn { padding: 3px 5px; font-size: 11px; min-width: 24px; }
+
+    @media (min-width: 1160px) {
+      #top-bar, .top-left-strip, .time-cluster, .res-parchment { flex-wrap: nowrap; }
+    }
 
     /* Left Hanging Parchment Scroll Quest Board (Mockup Style) */
     #quest-box {
@@ -283,7 +289,7 @@
       z-index: 16;
       width: 244px;
       max-width: calc(100vw - 24px);
-      max-height: calc(100vh - var(--hud-top) - 175px);
+      max-height: calc(100vh - var(--hud-top) - 154px);
       overflow: hidden;
       display: none;
       flex-direction: column;
@@ -291,45 +297,45 @@
     #inspector.visible { display: flex; }
 
     .insp-banner {
-      padding: 6px 10px;
+      padding: 5px 9px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       color: #fff7e0;
       font-weight: 900;
-      font-size: 13px;
+      font-size: 12.5px;
       text-shadow: 0 1px 0 #331a0a;
       border-bottom: 2px solid var(--oak-border);
     }
 
-    .insp-body { margin: 5px; padding: 10px; overflow-y: auto; }
+    .insp-body { margin: 4px; padding: 8px; overflow-y: auto; }
 
     .insp-portrait-wrap {
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
-      padding-bottom: 8px;
+      padding-bottom: 5px;
       border-bottom: 1px dashed #c4aa78;
     }
 
     .insp-portrait {
-      width: 92px;
-      height: 74px;
+      width: 78px;
+      height: 58px;
       image-rendering: pixelated;
       object-fit: contain;
-      margin-bottom: 4px;
+      margin-bottom: 2px;
     }
 
-    .insp-name { font-size: 15px; font-weight: 900; color: var(--ink); }
-    .insp-sub { font-size: 11px; color: var(--ink-muted); font-weight: 700; }
+    .insp-name { font-size: 14px; font-weight: 900; color: var(--ink); }
+    .insp-sub { font-size: 10.5px; color: var(--ink-muted); font-weight: 700; }
 
-    .insp-section { margin-top: 8px; padding-top: 6px; border-top: 1px solid #d6c094; font-size: 12px; }
-    .insp-row { display: flex; justify-content: space-between; padding: 2px 0; color: var(--ink); }
+    .insp-section { margin-top: 6px; padding-top: 5px; border-top: 1px solid #d6c094; font-size: 11.5px; }
+    .insp-row { display: flex; justify-content: space-between; padding: 1.5px 0; color: var(--ink); }
 
     .combo-chip {
-      display: inline-flex; align-items: center; font-size: 11px;
-      padding: 2px 6px; margin: 2px 3px 2px 0; border-radius: 3px; font-weight: 800;
+      display: inline-flex; align-items: center; font-size: 10.5px;
+      padding: 1.5px 5px; margin: 2px 3px 1px 0; border-radius: 3px; font-weight: 800;
     }
     .combo-chip.pos { background: #dcf0cf; color: #2b631b; border: 1px solid #75ad5a; }
     .combo-chip.neg { background: #f7dcd6; color: #9c2b1e; border: 1px solid #cf6b5d; }
@@ -465,14 +471,14 @@
     .modal-shell { width: 100%; display: flex; flex-direction: column; overflow: hidden; }
     .modal-head { padding: 9px 14px; display: flex; align-items: center; justify-content: space-between; color: #fff6de; text-shadow: 0 2px 0 #331a0a; border-bottom: 2px solid var(--oak-border); }
     .modal-head h1 { margin: 0; font-size: 16px; font-weight: 900; }
-    .modal-body { margin: 6px 6px 0; padding: 14px; overflow-y: auto; font-size: 13px; }
-    .modal-foot { padding: 10px 14px; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .modal-body { margin: 5px 5px 0; padding: 10px 12px; overflow-y: auto; font-size: 12.5px; }
+    .modal-foot { padding: 8px 12px; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
     .event-choices { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
     .choice-btn { width: 100%; justify-content: space-between; padding: 9px 12px; text-align: left; }
-    .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-    .stat-card { background: #fffaf0; border: 2px solid #cfb484; border-radius: 4px; padding: 8px 10px; }
-    .stat-label { font-size: 11px; color: var(--ink-muted); font-weight: 800; }
-    .stat-num { font-size: 16px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+    .stat-card { background: #fffaf0; border: 2px solid #cfb484; border-radius: 4px; padding: 6px 9px; }
+    .stat-label { font-size: 10.5px; color: var(--ink-muted); font-weight: 800; }
+    .stat-num { font-size: 14.5px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
     .save-textarea { width: 100%; height: 84px; font-family: ui-monospace, monospace; font-size: 11px; padding: 6px; border: 2px solid #6e4526; background: #fffdf6; color: var(--ink); resize: vertical; user-select: text; -webkit-user-select: text; }
     .kbd { display: inline-block; padding: 1px 5px; font-size: 11px; font-family: ui-monospace, monospace; font-weight: 800; background: #5e381b; color: #fff6de; border-radius: 3px; }
 
@@ -494,16 +500,16 @@
     .district-buff { font-size: 11px; font-weight: 800; color: #2f701d; }
 
     .wish-box {
-      margin-top: 8px; padding: 8px 9px; border-radius: 5px;
+      margin-top: 6px; padding: 7px 8px; border-radius: 5px;
       background: linear-gradient(180deg, #fff9e3 0%, #fae9b8 100%);
       border: 2px solid #d4972a; box-shadow: inset 0 1px 0 #ffffff;
     }
-    .wish-title { font-weight: 900; font-size: 12.5px; color: #7a4208; display: flex; align-items: center; gap: 4px; }
-    .wish-quote { font-size: 11.5px; color: #4d2f18; margin: 4px 0 6px; font-style: italic; }
+    .wish-title { font-weight: 900; font-size: 12px; color: #7a4208; display: flex; align-items: center; gap: 4px; }
+    .wish-quote { font-size: 11px; color: #4d2f18; margin: 3px 0 5px; font-style: italic; }
 
     .upgrade-box {
-      margin-top: 8px; padding: 7px 8px; border-radius: 5px;
-      background: #fffaf0; border: 1.5px solid #d4b885; font-size: 11.5px;
+      margin-top: 6px; padding: 6px 7px; border-radius: 5px;
+      background: #fffaf0; border: 1.5px solid #d4b885; font-size: 11px;
     }
     .lv-stars { color: #d98e16; font-weight: 900; letter-spacing: 1px; }
     .res-bar {
@@ -3214,7 +3220,7 @@
       if (!btn) return;
       if (this.boat && this.boat.state === 'docked') {
         const left = Math.max(1, Math.ceil(this.boat.dockTimer));
-        btn.textContent = `⛵ 商船 (${left}s)`;
+        btn.textContent = `⛵ 商船 ${left}s`;
         btn.classList.add('visible');
       } else {
         btn.classList.remove('visible');
@@ -3341,6 +3347,7 @@
 
     stepSimulation(dt) {
       if (this.speed === 0) return;
+      if (document.querySelector('dialog[open]')) return;
       const simDt = dt * this.speed, prevH = this.hour;
       this.hour += simDt * 0.16;
       this.weatherTimer -= simDt;
@@ -3444,7 +3451,8 @@
     }
 
     triggerRandomEvent() {
-      const dlg = document.getElementById('event-dialog'); if (dlg.open) return;
+      const dlg = document.getElementById('event-dialog');
+      if (dlg.open || document.querySelector('dialog[open]')) return;
       let idx = Math.floor(Math.random() * RANDOM_EVENTS.length);
       if (RANDOM_EVENTS.length > 1 && idx === this.lastEventIdx) idx = (idx + 1 + Math.floor(Math.random() * (RANDOM_EVENTS.length - 1))) % RANDOM_EVENTS.length;
       this.lastEventIdx = idx;
@@ -4609,16 +4617,16 @@
           <div class="stat-card"><div class="stat-label">特色街區解鎖</div><div class="stat-num">🏅 ${this.discoveredDistricts.length} / ${DISTRICT_COMBOS.length}</div></div>
           <div class="stat-card"><div class="stat-label">願望 / 商船成交</div><div class="stat-num">💛 ${this.wishesFulfilled} ・ ⛵ ${this.tradesCompleted}</div></div>
         </div>
-        ${nextLv ? `<div class="stat-card" style="margin-bottom:12px;"><div class="stat-label">下一等級目標：Lv.${nextLv.lv}【${nextLv.title}】</div><div style="margin-top:4px;font-weight:800;">人口 ≥ ${nextLv.pop} 人（目前 ${this.citizens.length}） ・ 幸福度 ≥ ${nextLv.happy}%（目前 ${this.happiness}%）${nextLv.bell ? ' ・ 建有城鎮大鐘樓' : ''}</div></div>` : `<div class="stat-card" style="margin-bottom:12px;"><strong>👑 恭喜！你已建成最高評級「傳說樂土」！</strong></div>`}
-        <h2 style="margin:0 0 6px;font-size:14px;">🌿 田園經營與進階玩法秘訣</h2>
-        <ul style="margin:0 0 12px;padding-left:18px;line-height:1.6;">
+        ${nextLv ? `<div class="stat-card" style="margin-bottom:8px;"><div class="stat-label">下一等級目標：Lv.${nextLv.lv}【${nextLv.title}】</div><div style="margin-top:3px;font-weight:800;font-size:12px;">人口 ≥ ${nextLv.pop} 人（目前 ${this.citizens.length}） ・ 幸福度 ≥ ${nextLv.happy}%（目前 ${this.happiness}%）${nextLv.bell ? ' ・ 建有城鎮大鐘樓' : ''}</div></div>` : `<div class="stat-card" style="margin-bottom:8px;"><strong>👑 恭喜！你已建成最高評級「傳說樂土」！</strong></div>`}
+        <h2 style="margin:0 0 4px;font-size:13.5px;">🌿 田園經營與進階玩法秘訣</h2>
+        <ul style="margin:0 0 8px;padding-left:18px;line-height:1.45;font-size:12px;">
           <li><strong>溫馨永續自然資源</strong>：點擊樹林、石脈或河面魚群可查看儲量；林木砍伐後會自然復育（或補種樹苗），石脈採空可平整蓋房（Lv.2+ 採石場享深層礦井保底），豐漁點休漁後自動回游！</li>
           <li><strong>街區共鳴圖鑑</strong>：點擊上方 <strong>🏅 街區</strong> 查看 6 大特色街區組合，解鎖永久全鎮加成。</li>
           <li><strong>建築星級升級</strong>：點選任意建築可由 Lv.1 升至 <strong>Lv.3 ★★</strong>，產量翻倍並擴增人口上限。</li>
           <li><strong>居民願望與河道商船</strong>：留意頭頂閃爍 <strong>!</strong> 氣泡的居民，以及定期停靠橋旁的 <strong>⛵ 商船</strong>！</li>
         </ul>
-        <h2 style="margin:0 0 6px;font-size:14px;">⌨️ 操作快捷鍵</h2>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;">
+        <h2 style="margin:0 0 4px;font-size:13.5px;">⌨️ 操作快捷鍵</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:6px 8px;font-size:11.5px;">
           <span><span class="kbd">WASD</span> / 拖曳平移</span><span><span class="kbd">滾輪</span> 縮放</span>
           <span><span class="kbd">Space</span> 暫停</span><span><span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 調速</span>
           <span><span class="kbd">X</span> 拆除</span><span><span class="kbd">Esc</span> / 右鍵取消</span><span><span class="kbd">C</span> 回中心</span>
@@ -4871,13 +4879,26 @@
         const sx = (c.x - c.y) * HW, sy = (c.x + c.y) * HH - 14;
         if (Math.hypot(wx - sx, wy - sy) < 18) { this.selectedEntity = { type: 'citizen', id: c.id }; this.sfx.playClick(); this.refreshInspector(); return; }
       }
-      // 4. Buildings
+      // 4. Buildings (exact ground tile OR front-most visual roof/wall hitbox)
       const { gx, gy } = this.worldToIso(wx, wy + HH);
       if (gx >= 0 && gy >= 0 && gx < MAP_SIZE && gy < MAP_SIZE) {
         const bId = this.bGrid[gy][gx];
         if (bId > 0) { this.selectedEntity = { type: 'building', id: bId }; this.sfx.playClick(); this.refreshInspector(); return; }
       }
-      // 5. Natural Resources (River Fishing Shoals, Forest, Rock Deposits)
+      let hitB = null, hitBDepth = -1;
+      for (const b of this.buildings) {
+        const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+        const sx = (cx - cy) * HW, sy = (cx + cy) * HH;
+        const halfW = (b.w + b.h) * HW * 0.42;
+        const tallH = (b.type === 'belltower' || b.type === 'windmill') ? 92 : (b.w > 1 || b.h > 1 ? 66 : 48);
+        if (Math.abs(wx - sx) <= halfW && wy >= sy - tallH && wy <= sy + HH * 0.7) {
+          const depth = (b.x + b.w) + (b.y + b.h);
+          if (depth > hitBDepth) { hitBDepth = depth; hitB = b; }
+        }
+      }
+      if (hitB) { this.selectedEntity = { type: 'building', id: hitB.id }; this.sfx.playClick(); this.refreshInspector(); return; }
+
+      // 5. Natural Resources (River Fishing Shoals, Forest canopies/trunks, Rock deposits)
       const wt = this.worldToIso(wx, wy - WATER_DROP + HH);
       const shoal = (wt.gx >= 0 && wt.gy >= 0 && wt.gx < MAP_SIZE && wt.gy < MAP_SIZE && this.getShoalAt(wt.gx, wt.gy))
         || (gx >= 0 && gy >= 0 && gx < MAP_SIZE && gy < MAP_SIZE && this.getShoalAt(gx, gy));
@@ -4885,16 +4906,30 @@
         this.selectedEntity = { type: 'resource', kind: 'fish', gx: shoal.gx, gy: shoal.gy };
         this.sfx.playClick(); this.refreshInspector(); return;
       }
-      if (gx >= 0 && gy >= 0 && gx < MAP_SIZE && gy < MAP_SIZE) {
-        const t = this.terrain[gy][gx];
-        if (t === TERRAIN.FOREST) {
-          this.selectedEntity = { type: 'resource', kind: 'forest', gx, gy };
-          this.sfx.playClick(); this.refreshInspector(); return;
+      // Probe front-to-back vertically so clicking a tree canopy or boulder top hits the right tile
+      const probeOffsets = [44, 30, 16, 0];
+      for (let pi = 0; pi < probeOffsets.length; pi++) {
+        const dy = probeOffsets[pi];
+        const pt = dy === 0 ? { gx, gy } : this.worldToIso(wx, wy + HH + dy);
+        if (pt.gx < 0 || pt.gy < 0 || pt.gx >= MAP_SIZE || pt.gy >= MAP_SIZE) continue;
+        if (this.bGrid[pt.gy][pt.gx] > 0) continue;
+        const t = this.terrain[pt.gy][pt.gx];
+        if (t !== TERRAIN.FOREST && t !== TERRAIN.ROCK) continue;
+        const idx = this.resIdx(pt.gx, pt.gy);
+        if (dy > 0) {
+          const cx = (pt.gx - pt.gy) * HW + (t === TERRAIN.FOREST ? (this.treeJitter?.[pt.gy]?.[pt.gx] || 0) : 0);
+          if (Math.abs(wx - cx) > 22) continue;
+          if (t === TERRAIN.FOREST) {
+            const st = this.resStage[idx];
+            const maxDy = st === RES_STAGE.FULL ? 46 : st === RES_STAGE.SAPLING ? 22 : 14;
+            if (dy > maxDy) continue;
+          } else {
+            const maxDy = this.resAmt[idx] > 0 ? 24 : 12;
+            if (dy > maxDy) continue;
+          }
         }
-        if (t === TERRAIN.ROCK) {
-          this.selectedEntity = { type: 'resource', kind: 'rock', gx, gy };
-          this.sfx.playClick(); this.refreshInspector(); return;
-        }
+        this.selectedEntity = { type: 'resource', kind: t === TERRAIN.FOREST ? 'forest' : 'rock', gx: pt.gx, gy: pt.gy };
+        this.sfx.playClick(); this.refreshInspector(); return;
       }
       this.selectedEntity = null; this.refreshInspector();
     }
