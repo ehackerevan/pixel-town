@@ -4597,8 +4597,21 @@
         ctx.globalAlpha = 0.82;
         const gKey = def.spriteKey || this.selectedBuildId;
         if (def.isRoad) {
-          const src = def.isRoad === ROAD.BRIDGE ? this.atlas.roads.bridgeX : this.atlas.roads[def.isRoad][15];
-          ctx.drawImage(src, sx - HW, sy - HH - (def.isRoad === ROAD.BRIDGE ? 7 : 0));
+          if (def.isRoad === ROAD.BRIDGE) {
+            const alongX = (gx > 0 && this.terrain[gy][gx - 1] !== TERRAIN.WATER) || (gx < MAP_SIZE - 1 && this.terrain[gy][gx + 1] !== TERRAIN.WATER);
+            if (this.atlas.sheetReady) {
+              this.atlas.drawAtlasSprite(ctx, 'bridge_wood', sx, sy + 2, !alongX);
+            } else {
+              ctx.drawImage(alongX ? this.atlas.roads.bridgeX : this.atlas.roads.bridgeY, sx - HW, sy - HH - 7);
+            }
+          } else {
+            let mask = 0;
+            if (gy > 0 && this.road[gy - 1][gx] > 0) mask |= 1;
+            if (gx < MAP_SIZE - 1 && this.road[gy][gx + 1] > 0) mask |= 2;
+            if (gy < MAP_SIZE - 1 && this.road[gy + 1][gx] > 0) mask |= 4;
+            if (gx > 0 && this.road[gy][gx - 1] > 0) mask |= 8;
+            ctx.drawImage(this.atlas.roads[def.isRoad][mask], sx - HW, sy - HH, ISO_W, ISO_H);
+          }
         } else if (!this.atlas.drawAtlasSprite(ctx, gKey, sx, sy) && this.atlas.buildings[this.selectedBuildId]) {
           const entry = this.atlas.buildings[this.selectedBuildId];
           ctx.drawImage(entry.canvas, sx - entry.ax, sy - entry.ay);
