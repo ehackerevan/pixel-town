@@ -1651,21 +1651,91 @@
       this.glowSprites = {};
       this.sheetReady = false;
       this.onSheetReady = null;
-      this.sheetImg = new Image();
-      this.sheetImg.decoding = 'async';
-      this.sheetImg.onload = () => {
-        this.sheetReady = true;
-        this.thumbUrls = {};
-        this.charThumbUrls = {};
-        if (this.onSheetReady) this.onSheetReady();
-      };
-      if (ATLAS_SHEET_URI.startsWith('data:')) this.sheetImg.src = ATLAS_SHEET_URI;
+      this.sheetImg = null;
+      this.loadAtlasSheet();
 
       this.buildSeason(0);
       this.buildStaticBuildings();
       this.buildVillagerSprites();
       this.buildHudIcons();
       this.buildGlowSprites();
+    }
+
+    loadAtlasSheet() {
+      if (!ATLAS_SHEET_URI || !ATLAS_SHEET_URI.startsWith('data:')) return;
+      const markReady = (source) => {
+        if (this.sheetReady || !source) return;
+        this.sheetImg = source;
+        this.sheetReady = true;
+        this.thumbUrls = {};
+        this.charThumbUrls = {};
+        if (this.onSheetReady) this.onSheetReady();
+      };
+
+      const loadDirectDataUri = () => {
+        if (this.sheetReady) return;
+        const img = new Image();
+        img.onload = () => { if (img.naturalWidth > 0) markReady(img); };
+        img.src = ATLAS_SHEET_URI;
+        if (img.complete && img.naturalWidth > 0) markReady(img);
+        else if (typeof img.decode === 'function') {
+          img.decode().then(() => { if (img.naturalWidth > 0) markReady(img); }).catch(() => {});
+        }
+      };
+
+      let blob = null;
+      try {
+        const comma = ATLAS_SHEET_URI.indexOf(',');
+        const mimeMatch = ATLAS_SHEET_URI.slice(5, comma).split(';')[0] || 'image/webp';
+        const bin = atob(ATLAS_SHEET_URI.slice(comma + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        blob = new Blob([bytes], { type: mimeMatch });
+      } catch {
+        blob = null;
+      }
+
+      const tryBitmapFallback = () => {
+        if (this.sheetReady) return;
+        if (blob && typeof createImageBitmap === 'function') {
+          createImageBitmap(blob).then((bmp) => {
+            if (bmp && bmp.width > 0) markReady(bmp);
+            else loadDirectDataUri();
+          }).catch(() => loadDirectDataUri());
+        } else {
+          loadDirectDataUri();
+        }
+      };
+
+      if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const objUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        let settled = false;
+        const cleanup = () => { if (!settled) { settled = true; try { URL.revokeObjectURL(objUrl); } catch {} } };
+        img.onload = () => {
+          cleanup();
+          if (img.naturalWidth > 0) markReady(img);
+          else tryBitmapFallback();
+        };
+        img.onerror = () => {
+          cleanup();
+          tryBitmapFallback();
+        };
+        img.src = objUrl;
+        if (img.complete && img.naturalWidth > 0) {
+          cleanup();
+          markReady(img);
+        } else {
+          setTimeout(() => {
+            if (!this.sheetReady) {
+              cleanup();
+              tryBitmapFallback();
+            }
+          }, 1200);
+        }
+      } else {
+        tryBitmapFallback();
+      }
     }
 
     getAtlasSize(id) {
@@ -2527,11 +2597,6 @@
   class PixelTownStorybook {
     constructor() {
       this.atlas = new SpriteAtlas();
-      this.atlas.onSheetReady = () => {
-        this._dockBuiltKey = '';
-        this.refreshBuildDock();
-        this.refreshInspector();
-      };
       this.sfx = new SoundFX();
 
       this.canvas = document.getElementById('game-canvas');
@@ -2583,8 +2648,15 @@
       this.resize();
       this.renderHudIcons();
       this.refreshHud();
+      const onAtlasReady = () => {
+        this._dockBuiltKey = '';
+        this.refreshBuildDock();
+        this.refreshInspector();
+      };
+      this.atlas.onSheetReady = onAtlasReady;
       this.refreshBuildDock();
       this.refreshQuests();
+      if (this.atlas.sheetReady) onAtlasReady();
 
       const topBar = document.getElementById('top-bar');
       if (topBar && typeof ResizeObserver !== 'undefined') {
