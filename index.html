@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="description" content="像素微鎮 PixelTown 2.5D — 溫馨田園 2:1 等距像素城鎮模擬遊戲與奇幻羊皮紙木雕介面。" />
+  <meta name="pixeltown-version" content="0.3.0" />
   <title>像素微鎮 PixelTown 2.5D — 田園等距像素城鎮模擬</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%236fa847'/%3E%3Cpolygon points='2,8 8,2 14,8' fill='%23cf5c36'/%3E%3Crect x='4' y='8' width='8' height='6' fill='%23fbf1d9'/%3E%3Crect x='7' y='10' width='2' height='4' fill='%236e4526'/%3E%3C/svg%3E" />
   <style>
@@ -770,6 +771,16 @@
     </div>
   </dialog>
 
+<dialog id="management-dialog" aria-labelledby="management-title" style="max-width:540px;width:calc(100% - 32px);box-sizing:border-box;max-height:80vh;overflow:auto;flex-direction:column;padding:18px;background:#f5e7c8;border:3px solid #754e2a;border-radius:8px;font-size:13px">
+  <h2 id="management-title">📚 小鎮經營研究所</h2>
+  <div id="management-content"></div>
+  <form method="dialog"><button class="wood-btn" type="submit">返回小鎮</button></form>
+</dialog>
+<dialog id="townlife-dialog" aria-labelledby="townlife-title" style="max-width:540px;width:calc(100% - 32px);box-sizing:border-box;max-height:80vh;overflow:auto;flex-direction:column;padding:18px;background:#f5e7c8;border:3px solid #754e2a;border-radius:8px;font-size:13px">
+  <h2 id="townlife-title">🏅 觀光・小鎮評鑑</h2>
+  <div id="townlife-content" aria-live="polite"></div>
+  <form method="dialog"><button class="wood-btn" type="submit">返回小鎮</button></form>
+</dialog>
 <script>
 (() => {
   'use strict';
@@ -2470,6 +2481,7 @@
   const _pfDirs = [[1,0],[-1,0],[0,1],[0,-1]];
 
   function findPath(game, sx, sy, tx, ty) {
+    if (!game.isWalkable(sx, sy) || !game.isWalkable(tx, ty)) return null;
     if (sx === tx && sy === ty) return [{ x: tx, y: ty }];
     const key = (x, y) => y * MAP_SIZE + x;
     const open = [{ x: sx, y: sy, g: 0, f: Math.abs(tx - sx) + Math.abs(ty - sy) }];
@@ -2477,7 +2489,7 @@
     _pfGScore[key(sx, sy)] = 0;
 
     let iter = 0;
-    while (open.length > 0 && iter++ < 500) {
+    while (open.length > 0 && iter++ < MAP_SIZE * MAP_SIZE * 4) {
       let best = 0;
       for (let i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i;
       const cur = open.splice(best, 1)[0], ck = key(cur.x, cur.y);
@@ -2494,13 +2506,11 @@
         const nk = key(nx, ny);
         if (_pfClosed[nk]) continue;
         const t = game.terrain[ny][nx], r = game.road[ny][nx];
-        if (t === TERRAIN.WATER && r !== ROAD.BRIDGE) continue;
+        if (!game.isWalkable(nx, ny)) continue;
         const isT = nx === tx && ny === ty;
         let cost = 2.2;
         if (r === ROAD.STONE) cost = 0.4;
         else if (r === ROAD.DIRT || r === ROAD.BRIDGE) cost = 0.6;
-        else if (game.bGrid[ny][nx] > 0 && !isT) cost = 3.2;
-        else if (t === TERRAIN.ROCK && !isT) cost = 4.0;
         const ng = cur.g + cost;
         if (ng < _pfGScore[nk]) {
           _pfGScore[nk] = ng; _pfCameFrom[nk] = ck;
@@ -2554,6 +2564,21 @@
       if (!this.loadFromStorage()) this.newWorld(Math.floor(Math.random() * 999999) + 1);
 
       this.initUI();
+      const managementButton = document.createElement('button');
+      managementButton.type = 'button'; managementButton.className = 'wood-btn';
+      managementButton.id = 'btn-management'; managementButton.textContent = '📚 經營方針・研究';
+      managementButton.style.cssText = 'width:100%;margin:4px 0';
+      document.getElementById('quest-list').before(managementButton);
+      managementButton.addEventListener('click', () => {
+        this.refreshManagement(); document.getElementById('management-dialog').showModal();
+      });
+      const townLifeButton = document.createElement('button');
+      townLifeButton.type = 'button'; townLifeButton.className = 'wood-btn'; townLifeButton.id = 'btn-townlife';
+      townLifeButton.textContent = '🏅 觀光・小鎮評鑑'; townLifeButton.style.cssText = 'width:100%;margin:4px 0';
+      managementButton.after(townLifeButton);
+      townLifeButton.addEventListener('click', () => {
+        this.refreshTownLife(); document.getElementById('townlife-dialog').showModal();
+      });
       this.bindInputs();
       this.resize();
       this.renderHudIcons();
@@ -2995,7 +3020,7 @@
       const mid = Math.floor(MAP_SIZE / 2);
       // Mallard duck pairs swimming above & below the wooden bridge!
       [[mid + 1.1, mid - 5.2, 1], [mid + 1.6, mid - 4.7, 1], [mid + 0.8, mid + 2.5, -1], [mid + 1.4, mid + 3.0, -1]].forEach(([x, y, dir], i) => {
-        if (this.terrain[Math.floor(y)][Math.floor(x)] === TERRAIN.WATER) {
+        if (this.terrain[Math.floor(y)][Math.floor(x)] === TERRAIN.WATER && !this.road[Math.floor(y)][Math.floor(x)] && this.agentSpaceFree(x, y)) {
           this.wildlife.push({ kind: 'duck', x, y, dir, phase: i * 1.4, timer: 2 });
         }
       });
@@ -3003,13 +3028,14 @@
       [[mid + 5.2, mid - 5.2, 'sheep'], [mid + 6.1, mid - 4.8, 'sheep'], [mid + 6.7, mid - 4.2, 'cow'],
        [mid + 5.6, mid - 4.0, 'sheep'], [mid - 5.2, mid + 2.4, 'sheep'], [mid - 4.3, mid - 2.3, 'cow']].forEach(([x, y, kind], i) => {
         const gx = Math.floor(x), gy = Math.floor(y);
-        if (gx > 2 && gy > 2 && gx < MAP_SIZE - 2 && gy < MAP_SIZE - 2 && this.terrain[gy][gx] !== TERRAIN.WATER && this.bGrid[gy][gx] === 0) {
+        if (gx > 2 && gy > 2 && gx < MAP_SIZE - 2 && gy < MAP_SIZE - 2 && this.isWalkable(gx, gy) && !this.road[gy][gx] && this.agentSpaceFree(x, y)) {
           this.wildlife.push({ kind, x, y, dir: i % 2 ? 1 : -1, phase: i * 1.1, timer: 2.5 + i * 0.5 });
         }
       });
     }
 
     placeBuildingDirect(typeId, gx, gy) {
+      if (!this.canPlace(typeId, gx, gy).ok || BUILDINGS[typeId].isRoad) return null;
       const def = BUILDINGS[typeId];
       const b = { id: this.nextId++, type: typeId, x: gx, y: gy, w: def.w, h: def.h, level: 1, growth: 2, workers: 0, comboMult: 1, combos: [] };
       this.buildings.push(b);
@@ -3019,6 +3045,7 @@
           this.bGrid[gy + dy][gx + dx] = b.id;
           if (this.terrain[gy + dy][gx + dx] === TERRAIN.FOREST) this.terrain[gy + dy][gx + dx] = TERRAIN.GRASS;
         }
+      this.invalidateCitizenPaths();
       this.miniDirty = true;
       return b;
     }
@@ -3037,8 +3064,9 @@
     }
 
     canPlace(typeId, gx, gy, ignoreId = -1) {
-      const def = BUILDINGS[typeId];
+      const def = Object.hasOwn(BUILDINGS, typeId) ? BUILDINGS[typeId] : null;
       if (!def) return { ok: false, reason: '未知建築' };
+      if (!Number.isInteger(gx) || !Number.isInteger(gy)) return { ok: false, reason: '位置必須是有效整數格' };
       if (ignoreId === -1 && def.unlockLv > this.townLv) return { ok: false, reason: `需城鎮 Lv.${def.unlockLv}` };
       if (ignoreId === -1 && def.unique && this.countB(typeId) > 0) return { ok: false, reason: '全鎮限建 1 座奇觀' };
       if (gx < 0 || gy < 0 || gx + def.w > MAP_SIZE || gy + def.h > MAP_SIZE) return { ok: false, reason: '超出山谷範圍' };
@@ -3061,6 +3089,9 @@
         }
       if (def.nearWater && !this.hasTerrainNear(gx, gy, def.w, def.h, TERRAIN.WATER, 1)) return { ok: false, reason: '漁屋必須緊鄰河岸建造' };
       if (def.nearRock && !this.hasTerrainNear(gx, gy, def.w, def.h, TERRAIN.ROCK, 2)) return { ok: false, reason: '採石場須鄰近岩脈（2格內）' };
+      const occupied = [...(this.citizens || []), ...(this.wildlife || [])].some(a =>
+        a.x >= gx && a.x < gx + def.w && a.y >= gy && a.y < gy + def.h);
+      if (occupied) return { ok: false, reason: '居民或動物正在此處，請稍候再建造' };
       return { ok: true };
     }
 
@@ -3188,6 +3219,20 @@
 
     undoLastAction() {
       if (!this.undoStack || this.undoStack.length === 0) { this.showToast('目前沒有可復原的操作'); return false; }
+      const pending = this.undoStack[this.undoStack.length - 1];
+      let blocked = false;
+      if (pending.kind === 'demolish_bldg') blocked = !this.canPlace(pending.b.type, pending.b.x, pending.b.y).ok;
+      if (pending.kind === 'relocate') {
+        const b = this.getBuildingById(pending.id);
+        blocked = !b || !this.canPlace(b.type, pending.oldX, pending.oldY, b.id).ok;
+      }
+      if (pending.kind === 'demolish_road' || pending.kind === 'place_road') {
+        const {gx, gy} = pending;
+        blocked = this.bGrid[gy][gx] > 0 || (pending.kind === 'demolish_road' && this.road[gy][gx] > 0);
+        if (pending.kind === 'place_road' && this.terrain[gy][gx] === TERRAIN.WATER && pending.prevRoad !== ROAD.BRIDGE &&
+          [...this.citizens, ...this.wildlife].some(a => Math.floor(a.x) === gx && Math.floor(a.y) === gy)) blocked = true;
+      }
+      if (blocked) { this.showToast('無法復原：原位置已被占用；已保留復原紀錄'); return false; }
       const act = this.undoStack.pop();
       this.refreshUndoButton();
       if (act.kind === 'place_bldg') {
@@ -3235,6 +3280,7 @@
         }
       }
       this.sfx.playClick();
+      this.invalidateCitizenPaths();
       this.recomputeTownMetrics(); this.refreshHud(); this.refreshBuildDock(); this.refreshInspector();
       this.miniDirty = true; this.drawMinimap();
       return true;
@@ -3269,6 +3315,7 @@
         this.relocateId = null;
         this.selectedEntity = { type: 'building', id: b.id };
         this.setMode('inspect');
+        this.invalidateCitizenPaths();
         this.recomputeTownMetrics(); this.checkQuests(); this.refreshHud(); this.refreshBuildDock(); this.refreshInspector();
         this.miniDirty = true; this.drawMinimap();
         return true;
@@ -3311,12 +3358,14 @@
         this.sfx.playBuild(); this.spawnBurst(wp.x, wp.y - 12, '#ffe382', 12);
         if (def.isWonder) this.showToast('🏛️【四季天文奇觀】已奠基動工（階段 1/3）！點擊奇觀推進工程！');
       }
+      this.invalidateCitizenPaths();
       this.recomputeTownMetrics(); this.checkQuests(); this.refreshHud(); this.refreshBuildDock();
       this.miniDirty = true; this.drawMinimap();
       return true;
     }
 
     tryDemolishAt(gx, gy) {
+      if (!Number.isInteger(gx) || !Number.isInteger(gy)) return false;
       if (gx < 0 || gy < 0 || gx >= MAP_SIZE || gy >= MAP_SIZE) return false;
       const bId = this.bGrid[gy][gx];
       if (bId > 0) {
@@ -3339,8 +3388,12 @@
           return true;
         }
       } else if (this.road[gy][gx] > 0) {
+        if (this.road[gy][gx] === ROAD.BRIDGE && [...this.citizens, ...this.wildlife].some(a => Math.floor(a.x) === gx && Math.floor(a.y) === gy)) {
+          this.showToast('橋上有居民或動物，請稍候再拆除'); return false;
+        }
         const prevRoad = this.road[gy][gx], wp = this.isoToWorld(gx + 0.5, gy + 0.5);
         this.road[gy][gx] = ROAD.NONE; this.res.gold += 2;
+        this.invalidateCitizenPaths();
         this.pushUndo({ kind: 'demolish_road', gx, gy, prevRoad });
         this.sfx.playDemolish(); this.spawnBurst(wp.x, wp.y, '#c7b89c', 5);
         this.recomputeTownMetrics(); this.refreshHud(); this.miniDirty = true; this.drawMinimap();
@@ -3477,7 +3530,7 @@
         for (const [k, v] of Object.entries(def.prod || {})) {
           let amt = v;
           if (amt > 0) {
-            amt *= eff;
+            amt *= eff * this.managementMultiplier(k);
             if (b.type === 'farm' && k === 'food') amt *= season.foodMult;
             if (k === 'food' && hasD('golden_bakery')) amt *= 1.15;
             if (k === 'gold' && hasD('starlight_plaza')) amt *= 1.15;
@@ -3629,19 +3682,60 @@
       return true;
     }
 
+    isWalkable(x, y) {
+      if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) return false;
+      if (this.bGrid[y][x] > 0) return false;
+      const t = this.terrain[y][x];
+      return t === TERRAIN.WATER ? this.road[y][x] === ROAD.BRIDGE : t !== TERRAIN.ROCK && t !== TERRAIN.FOREST;
+    }
+
+    agentSpaceFree(x, y, ignore = null) {
+      return [...(this.citizens || []), ...(this.wildlife || [])].every(a => a === ignore || Math.hypot(a.x - x, a.y - y) >= 0.35);
+    }
+
+    agentMotionFree(x, y, nx, ny, ignore) {
+      const dx = nx - x, dy = ny - y, length2 = dx * dx + dy * dy;
+      return [...this.citizens, ...this.wildlife].every(a => {
+        if (a === ignore) return true;
+        const t = length2 ? Math.max(0, Math.min(1, ((a.x-x)*dx+(a.y-y)*dy)/length2)) : 0;
+        return Math.hypot(a.x-x-t*dx, a.y-y-t*dy) >= 0.35;
+      });
+    }
+
+    nearestWalkable(x, y, ignore = null) {
+      const cx = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(x)));
+      const cy = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(y)));
+      for (let r = 0; r < MAP_SIZE * 2; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          const dx = r - Math.abs(dy);
+          for (const sx of dx ? [-dx, dx] : [0]) {
+            const gx = cx + sx, gy = cy + dy;
+            if (this.isWalkable(gx, gy) && this.agentSpaceFree(gx + 0.5, gy + 0.5, ignore)) return {x: gx, y: gy};
+          }
+        }
+      }
+      return null;
+    }
+
+    invalidateCitizenPaths() {
+      for (const c of (this.citizens || [])) { c.path = []; c.stateTimer = 0; }
+    }
+
     spawnCitizen() {
       if (this.citizens.length >= 72) return null;
       const houses = this.buildings.filter(b => BUILDINGS[b.type].cat === 'house');
       const home = houses.length ? houses[Math.floor(Math.random() * houses.length)] : null;
       const sx = home ? home.x + 0.5 : MAP_SIZE / 2;
       const sy = home ? home.y + home.h : MAP_SIZE / 2;
+      const entry = this.nearestWalkable(sx, sy);
+      if (!entry) return null;
       const roles = ['farmer', 'baker', 'gardener', 'villager'];
       const c = {
         id: this.nextCitizenId++,
         name: CITIZEN_NAMES[(this.nextCitizenId - 1) % CITIZEN_NAMES.length],
         role: roles[this.nextCitizenId % roles.length],
         homeId: home ? home.id : null, workId: null,
-        x: sx, y: sy, path: [], state: 'idle', stateTimer: 1 + Math.random() * 2,
+        x: entry.x + 0.5, y: entry.y + 0.5, path: [], state: 'idle', stateTimer: 1 + Math.random() * 2,
         facing: 1, walkPhase: Math.random() * 6, bubble: null, bubbleTimer: 0, wish: null
       };
       this.citizens.push(c);
@@ -3652,7 +3746,13 @@
       const isNight = this.hour >= 20.5 || this.hour < 5.5;
       const houses = this.buildings.filter(b => BUILDINGS[b.type].cat === 'house');
       if (!c.homeId || !this.getBuildingById(c.homeId)) c.homeId = houses.length ? houses[Math.floor(Math.random() * houses.length)].id : null;
-      const targetOf = b => ({ x: Math.min(MAP_SIZE - 1, Math.max(0, Math.floor(b.x + b.w / 2))), y: Math.min(MAP_SIZE - 1, Math.max(0, Math.floor(b.y + b.h))) });
+      const targetOf = b => {
+        const perimeter = [];
+        for (let x = b.x; x < b.x + b.w; x++) perimeter.push({x, y:b.y+b.h}, {x, y:b.y-1});
+        for (let y = b.y; y < b.y + b.h; y++) perimeter.push({x:b.x-1, y}, {x:b.x+b.w, y});
+        return perimeter.filter(p => this.isWalkable(p.x, p.y)).sort((a,b) =>
+          (this.road[b.y][b.x] > 0) - (this.road[a.y][a.x] > 0))[0] || null;
+      };
       if (isNight && c.homeId) { const h = this.getBuildingById(c.homeId); if (h) { c.state = 'going_home'; return targetOf(h); } }
       const works = this.buildings.filter(b => BUILDINGS[b.type].jobs > 0);
       const leisure = this.buildings.filter(b => ['park', 'tavern', 'shop', 'bakery', 'well', 'belltower'].includes(b.type));
@@ -3661,16 +3761,22 @@
       if (leisure.length && r < 0.9) { const l = leisure[Math.floor(Math.random() * leisure.length)]; c.workId = l.id; c.state = 'visiting'; return targetOf(l); }
       const hx = Math.max(2, Math.min(MAP_SIZE - 3, Math.floor(c.x + (Math.random() - 0.5) * 6)));
       const hy = Math.max(2, Math.min(MAP_SIZE - 3, Math.floor(c.y + (Math.random() - 0.5) * 6)));
-      if (this.terrain[hy][hx] !== TERRAIN.WATER) { c.state = 'strolling'; return { x: hx, y: hy }; }
+      if (this.isWalkable(hx, hy)) { c.state = 'strolling'; return { x: hx, y: hy }; }
       return null;
     }
 
     updateCitizens(dt) {
       for (const c of this.citizens) {
+        if (!this.isWalkable(Math.floor(c.x), Math.floor(c.y))) {
+          const p = this.nearestWalkable(c.x, c.y, c);
+          if (p) { c.x = p.x + 0.5; c.y = p.y + 0.5; }
+          c.path = []; c.stateTimer = 0;
+        }
         if (c.bubbleTimer > 0) { c.bubbleTimer -= dt; if (c.bubbleTimer <= 0) c.bubble = null; }
         if (c.wish) { c.wish.timer -= dt; if (c.wish.timer <= 0) c.wish = null; }
         if (c.path.length > 0) {
           const next = c.path[0], nx = next.x + 0.5, ny = next.y + 0.5;
+          if (!this.isWalkable(next.x, next.y)) { c.path = []; c.stateTimer = 0; continue; }
           const dx = nx - c.x, dy = ny - c.y, dist = Math.hypot(dx, dy);
           const gx = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(c.x))), gy = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(c.y)));
           const rType = this.road[gy][gx];
@@ -3679,6 +3785,13 @@
           if (Math.abs(screenDx) > 0.01) c.facing = screenDx > 0 ? 1 : 0;
           c.walkPhase += dt * spd * 4.2;
           const step = spd * dt;
+          const ratio = dist <= step ? 1 : step / dist;
+          if (!this.agentMotionFree(c.x, c.y, c.x + dx * ratio, c.y + dy * ratio, c)) {
+            c.blockedTime = (c.blockedTime || 0) + dt;
+            if (c.blockedTime > 1.5) { c.path = []; c.stateTimer = 0; c.blockedTime = 0; }
+            continue;
+          }
+          c.blockedTime = 0;
           if (dist <= step) {
             c.x = nx; c.y = ny; c.path.shift();
             if (c.path.length === 0) {
@@ -3706,13 +3819,13 @@
         a.phase += dt * 3; a.timer -= dt;
         if (a.kind === 'duck') {
           const ny = a.y + a.dir * dt * 0.25, gx = Math.floor(a.x), gy = Math.floor(ny);
-          if (gy >= 2 && gy < MAP_SIZE - 2 && this.terrain[gy][gx] === TERRAIN.WATER && this.road[gy][gx] === 0) a.y = ny;
+          if (gy >= 2 && gy < MAP_SIZE - 2 && this.terrain[gy][gx] === TERRAIN.WATER && this.road[gy][gx] === 0 && this.agentMotionFree(a.x, a.y, a.x, ny, a)) a.y = ny;
           else a.dir *= -1;
         } else if (a.timer <= 0) {
           a.timer = 2.5 + Math.random() * 3.5;
           const nx = a.x + (Math.random() - 0.5) * 0.9, ny = a.y + (Math.random() - 0.5) * 0.9;
           const gx = Math.floor(nx), gy = Math.floor(ny);
-          if (gx >= 2 && gy >= 2 && gx < MAP_SIZE - 2 && gy < MAP_SIZE - 2 && this.terrain[gy][gx] === TERRAIN.GRASS && this.bGrid[gy][gx] === 0 && this.road[gy][gx] === 0) {
+          if (gx >= 2 && gy >= 2 && gx < MAP_SIZE - 2 && gy < MAP_SIZE - 2 && this.terrain[gy][gx] === TERRAIN.GRASS && this.bGrid[gy][gx] === 0 && this.road[gy][gx] === 0 && this.agentMotionFree(a.x, a.y, nx, ny, a)) {
             a.dir = (nx - ny) > (a.x - a.y) ? 1 : -1; a.x = nx; a.y = ny;
           }
         }
@@ -3732,7 +3845,7 @@
       }
       if (this.hour >= 24) { this.hour -= 24; this.onNewDay(); }
       this.prodAcc += simDt;
-      if (this.prodAcc >= 15) { this.prodAcc -= 15; this.tickProductionSlice(0.25); }
+      if (this.prodAcc >= 15) { this.prodAcc -= 15; this.tickProductionSlice(15 * 0.16 / 24); }
       this.updateCitizens(simDt);
       this.updateResources(simDt);
 
@@ -3839,6 +3952,179 @@
       setTimeout(() => { inp.focus(); inp.select(); }, 30);
     }
 
+    townLifeState() {
+      const ext = this.saveExt ||= {}, raw = ext.townLife || {};
+      const n = (v, max, fallback = 0) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : fallback;
+      return ext.townLife = {
+        lastDay: n(raw.lastDay, this.totalDays, Math.max(0, this.totalDays - 1)),
+        promotionDays: n(raw.promotionDays, 3), bestStars: n(raw.bestStars, 5),
+        lastReviewDay: n(raw.lastReviewDay, this.totalDays), lastScore: n(raw.lastScore, 100),
+        lastStars: n(raw.lastStars, 5), visitors: n(raw.visitors, 30), income: n(raw.income, 240)
+      };
+    }
+
+    tourismProfile() {
+      // The largest road component is the town's visitor route. Isolated decorations do not count.
+      const seen = new Set(); let main = new Set();
+      for (let y = 0; y < MAP_SIZE; y++) for (let x = 0; x < MAP_SIZE; x++) {
+        const key = y * MAP_SIZE + x;
+        if (!this.road[y][x] || seen.has(key)) continue;
+        const queue = [key], group = new Set([key]); seen.add(key);
+        for (let i = 0; i < queue.length; i++) {
+          const cx = queue[i] % MAP_SIZE, cy = Math.floor(queue[i] / MAP_SIZE);
+          for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx = cx + dx, ny = cy + dy, nk = ny * MAP_SIZE + nx;
+            if (nx >= 0 && ny >= 0 && nx < MAP_SIZE && ny < MAP_SIZE && this.road[ny][nx] && !seen.has(nk)) {
+              seen.add(nk); group.add(nk); queue.push(nk);
+            }
+          }
+        }
+        if (group.size > main.size) main = group;
+      }
+      const linked = this.buildings.filter(b => {
+        if (main.size < 3) return false;
+        const has = (x,y) => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE && main.has(y * MAP_SIZE + x);
+        for (let x = b.x; x < b.x + b.w; x++) if (has(x,b.y-1) || has(x,b.y+b.h)) return true;
+        for (let y = b.y; y < b.y + b.h; y++) if (has(b.x-1,y) || has(b.x+b.w,y)) return true;
+        return false;
+      });
+      const shops = linked.filter(b => BUILDINGS[b.type].cat === 'comm').length;
+      const attractions = linked.filter(b => ['pub','decor'].includes(BUILDINGS[b.type].cat)).length;
+      const capacity = shops && attractions ? Math.min(30, shops * 3 + attractions * 2) : 0;
+      const m = this.townLifeState(), reserve = Math.ceil(this.citizens.length * 0.7) * 2;
+      const demand = Math.floor(this.happiness / 20) + m.bestStars * 2 + (m.promotionDays ? 6 : 0);
+      const visitors = Math.max(0, Math.min(capacity, demand, Math.floor(this.res.food - reserve)));
+      const promoted = Math.max(0, Math.min(capacity, demand + 6, Math.floor(this.res.food - 10 - reserve)));
+      const promotionExtra = m.promotionDays ? 0 : Math.max(0, promoted - visitors);
+      return {linked:linked.length, shops, attractions, capacity, reserve, visitors, income:visitors * 8, promotionExtra};
+    }
+
+    townRating() {
+      const route = this.tourismProfile();
+      const scores = [Math.min(25,this.citizens.length), Math.min(25,Math.floor(this.happiness/4)),
+        Math.min(25,new Set(this.buildings.map(b=>b.type)).size * 3),
+        this.buildings.length ? Math.floor(route.linked / this.buildings.length * 25) : 0];
+      const score = scores.reduce((a,b)=>a+b,0);
+      const stars = score >= 85 ? 5 : score >= 65 ? 4 : score >= 45 ? 3 : score >= 25 ? 2 : 1;
+      return {score,stars,scores};
+    }
+
+    startPromotion() {
+      const profile = this.tourismProfile();
+      const m = this.townLifeState();
+      if (m.promotionDays || !this.canAfford({gold:60,food:10}) || !profile.promotionExtra) return false;
+      this.spendCost({gold:60,food:10}); m.promotionDays = 3;
+      this.refreshHud(); this.refreshBuildDock(); this.refreshTownLife();
+      this.showToast('📣 觀光宣傳開始！接下來 3 次每日結算，來客需求 +6'); return true;
+    }
+
+    settleTownLife() {
+      const m = this.townLifeState();
+      if (m.lastDay >= this.totalDays) return false;
+      const guests = this.tourismProfile();
+      m.lastDay = this.totalDays; m.visitors = guests.visitors; m.income = guests.income;
+      this.res.food -= guests.visitors; this.res.gold += guests.income;
+      if (m.promotionDays) m.promotionDays--;
+      if (guests.visitors) this.showToast(`🧳 今日接待 ${guests.visitors} 位旅客：+${guests.income}G、−${guests.visitors} 糧`);
+      if (this.totalDays % 5 === 0 && m.lastReviewDay < this.totalDays) {
+        const rating = this.townRating();
+        m.lastReviewDay = this.totalDays; m.lastScore = rating.score; m.lastStars = rating.stars;
+        m.bestStars = Math.max(m.bestStars, rating.stars);
+        this.res.gold += rating.stars * 50;
+        const research = this.managementState(); research.points = Math.min(9999, research.points + rating.stars);
+        this.showToast(`🏅 五日評鑑 ${rating.stars} 星（${rating.score} 分）！+${rating.stars * 50}G、+${rating.stars} 研究點`);
+      }
+      // Other helpers normalize extension objects, so persist this transaction's state last.
+      this.saveExt.townLife = m;
+      return true;
+    }
+
+    refreshTownLife() {
+      const box = document.getElementById('townlife-content'); if (!box) return;
+      const m = this.townLifeState(), p = this.tourismProfile(), rating = this.townRating();
+      const remaining = 5 - ((this.totalDays - 1) % 5);
+      box.innerHTML = `<p><strong>預估評價：${'★'.repeat(rating.stars)}（${rating.score}/100）</strong><br>人口 ${rating.scores[0]}/25 ・ 幸福 ${rating.scores[1]}/25<br>建築種類 ${rating.scores[2]}/25 ・ 道路接入 ${rating.scores[3]}/25</p>
+        <p>每五日結束自動評鑑，距下次 ${remaining} 日。每星獎勵 50G＋1 研究點；歷史最佳 ${m.bestStars} 星，永久提高來客需求。</p>
+        <p>最近評鑑：${m.lastReviewDay ? `第 ${m.lastReviewDay} 日，${m.lastStars} 星／${m.lastScore} 分` : '尚未評鑑'}。</p><hr>
+        <p>接入最大道路網（至少連續 3 格）：商業 ${p.shops} 間、公共／造景 ${p.attractions} 處。兩類設施皆有接路才開放接待。</p>
+        <p>今日預估 <strong>${p.visitors}/${p.capacity} 位旅客</strong>，+${p.income}G、−${p.visitors} 糧。保留居民兩日口糧 ${p.reserve} 後才接待；於換日結算，不含在生產淨收支。</p>
+        <p>上次接待：${m.visitors} 位，收入 ${m.income}G。宣傳剩 ${m.promotionDays} 次結算。</p>
+        <p>${m.promotionDays ? '宣傳進行中。' : p.promotionExtra ? `依目前容量與支付宣傳費後的口糧，可額外接待 ${p.promotionExtra} 位／日。` : '目前宣傳無額外接待效益，請先擴充接待容量或補充糧食。'}</p>
+        <button id="btn-promotion" type="button" class="wood-btn" ${m.promotionDays || !p.promotionExtra || !this.canAfford({gold:60,food:10}) ? 'disabled' : ''}>📣 宣傳 3 日（60G＋10糧；需求 +6）</button>
+        <p>提升建築種類、居民幸福並接通道路，可提高評價。星等門檻：25／45／65／85 分達 2／3／4／5 星。</p>`;
+      box.querySelector('#btn-promotion').addEventListener('click',()=>this.startPromotion());
+    }
+
+    managementState() {
+      const ext = this.saveExt ||= {};
+      const raw = ext.management || {};
+      const integer = (v, max) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
+      return ext.management = {
+        policy: ['balanced', 'harvest', 'commerce'].includes(raw.policy) ? raw.policy : 'balanced',
+        changedDay: integer(raw.changedDay, this.totalDays),
+        awardedDay: integer(raw.awardedDay, this.totalDays),
+        points: integer(raw.points, 9999),
+        farming: integer(raw.farming, 3), trading: integer(raw.trading, 3)
+      };
+    }
+
+    managementMultiplier(resource) {
+      const m = this.managementState();
+      const policy = m.policy === 'harvest' ? {food: 1.3, gold: 0.85}
+        : m.policy === 'commerce' ? {gold: 1.25, food: 0.85} : {};
+      const research = resource === 'food' ? m.farming : resource === 'gold' ? m.trading : 0;
+      return (policy[resource] || 1) * (1 + research * 0.1);
+    }
+
+    awardManagementDay() {
+      const m = this.managementState();
+      if (m.awardedDay >= this.totalDays) return;
+      m.awardedDay = this.totalDays;
+      const earned = 2 + (this.happiness >= 80 ? 1 : 0);
+      m.points = Math.min(9999, m.points + earned);
+      this.showToast(`📚 新的一日：研究點 +${earned}（幸福達 80 額外 +1）`);
+    }
+
+    choosePolicy(policy) {
+      const m = this.managementState();
+      if (!['balanced', 'harvest', 'commerce'].includes(policy) || policy === m.policy || m.changedDay === this.totalDays) return false;
+      m.policy = policy; m.changedDay = this.totalDays;
+      this.recomputeTownMetrics(); this.refreshHud(); this.refreshManagement();
+      this.showToast('📋 經營方針已生效，下一日可再次調整');
+      return true;
+    }
+
+    buyResearch(id) {
+      const m = this.managementState();
+      if (!['farming', 'trading'].includes(id) || m[id] >= 3) return false;
+      const points = (m[id] + 1) * 3, gold = (m[id] + 1) * 80;
+      if (m.points < points || this.res.gold < gold) return false;
+      m.points -= points; this.res.gold -= gold; m[id]++;
+      this.recomputeTownMetrics(); this.refreshHud(); this.refreshBuildDock(); this.refreshManagement();
+      this.showToast('📚 研究完成！對應正產出永久 +10%');
+      return true;
+    }
+
+    refreshManagement() {
+      const box = document.getElementById('management-content');
+      if (!box) return;
+      const m = this.managementState();
+      const policies = [
+        ['balanced', '均衡發展', '所有產出維持原值'],
+        ['harvest', '農業優先', '糧食正產出 +30%，金幣正產出 −15%'],
+        ['commerce', '商業優先', '金幣正產出 +25%，糧食正產出 −15%']
+      ];
+      box.innerHTML = `<p>研究點：<strong>${m.points}</strong>。每日 +2，幸福達 80 額外 +1。研究各有 3 級。</p>
+        <p>方針立刻生效，每日限調整一次。消耗不打折；請留意上方每日淨收支。</p>` + policies.map(([id, name, desc]) =>
+        `<p><button type="button" class="wood-btn" data-policy="${id}" aria-pressed="${m.policy === id}" ${m.policy === id || m.changedDay === this.totalDays ? 'disabled' : ''}>${m.policy === id ? '✓ ' : ''}${name}</button> ${desc}</p>`
+      ).join('') + '<hr>' + [['farming', '農耕技術', '糧食'], ['trading', '商業學', '金幣']].map(([id, name, res]) => {
+        const lv = m[id], pts = (lv + 1) * 3, gold = (lv + 1) * 80;
+        return `<p><strong>${name} Lv.${lv}/3</strong>：${res}正產出 +${lv * 10}%<br><button type="button" class="wood-btn" data-research="${id}" ${lv >= 3 || m.points < pts || this.res.gold < gold ? 'disabled' : ''}>${lv >= 3 ? '已達最高等級' : `研究：${pts} 點 ＋ ${gold} G`}</button></p>`;
+      }).join('');
+      box.querySelectorAll('[data-policy]').forEach(b => b.addEventListener('click', () => this.choosePolicy(b.dataset.policy)));
+      box.querySelectorAll('[data-research]').forEach(b => b.addEventListener('click', () => this.buyResearch(b.dataset.research)));
+    }
+
     getActiveCommission() {
       return COMMISSION_POOL[this.activeCommissionIdx % COMMISSION_POOL.length];
     }
@@ -3920,10 +4206,17 @@
         }
       }
       const d = this.dailyDelta;
-      this.res.gold = Math.max(0, this.res.gold + Math.round(d.gold * fraction));
-      this.res.wood = Math.max(0, this.res.wood + Math.round(d.wood * fraction));
-      this.res.stone = Math.max(0, this.res.stone + Math.round(d.stone * fraction));
-      this.res.food = Math.max(0, this.res.food + Math.round(d.food * fraction));
+      const ext = this.saveExt ||= {}, raw = ext.productionRemainder || {}, carry = {};
+      for (const k of ['gold','wood','stone','food']) {
+        const previous = Number.isFinite(raw[k]) && Math.abs(raw[k]) < 1 ? raw[k] : 0;
+        const amount = d[k] * fraction + previous;
+        const whole = Math.trunc(amount + Math.sign(amount) * 1e-9);
+        const next = Math.max(0, this.res[k] + whole);
+        const remainder = next === 0 && amount < 0 ? 0 : amount - whole;
+        this.res[k] = next;
+        carry[k] = Math.abs(remainder) < 1e-9 ? 0 : remainder;
+      }
+      ext.productionRemainder = carry;
       this.harvestResourcesForBuildings();
 
       const active = this.buildings.filter(b => BUILDINGS[b.type].prod && Object.keys(BUILDINGS[b.type].prod).length > 0);
@@ -3939,7 +4232,9 @@
     }
 
     onNewDay() {
+      this.settleTownLife();
       this.totalDays++; this.dayInSeason++;
+      this.awardManagementDay();
       if (this.dayInSeason > 5) {
         this.dayInSeason = 1; this.seasonIdx = (this.seasonIdx + 1) % 4;
         if (this.seasonIdx === 0) this.year++;
@@ -5440,6 +5735,11 @@
         : Array.from({ length: MAP_SIZE }, () => Uint8Array.from({ length: MAP_SIZE }, () => Math.floor(rand() * 4)));
       town.treeJitter = Array.from({ length: MAP_SIZE }, () => Int8Array.from({ length: MAP_SIZE }, () => Math.round((rand() - 0.5) * 10)));
       town.road = normalizeGrid2D(data.road, MAP_SIZE, ROAD.NONE);
+      for (let y = 0; y < MAP_SIZE; y++) for (let x = 0; x < MAP_SIZE; x++) {
+        const r = town.road[y][x], t = town.terrain[y][x];
+        if (r > ROAD.BRIDGE || (r === ROAD.BRIDGE && t !== TERRAIN.WATER) ||
+          (r > 0 && r !== ROAD.BRIDGE && [TERRAIN.WATER, TERRAIN.ROCK, TERRAIN.FOREST].includes(t))) throw new Error('存檔道路與地形衝突');
+      }
       town.initResources();
 
       const totalCells = MAP_SIZE * MAP_SIZE;
@@ -5469,23 +5769,35 @@
       let maxBId = 0;
       for (const b of (Array.isArray(data.buildings) ? data.buildings : [])) {
         if (!b || typeof b !== 'object') continue;
+        const bid = b.id == null ? maxBId + 1 : b.id;
+        if (!Number.isInteger(bid) || bid < 1 || bid >= 2147483647 || town.buildingMap.has(bid) || town.unknownBuildings.some(u => u.id === bid)) throw new Error('存檔建築 ID 無效或重複');
         const def = Object.hasOwn(BUILDINGS, b.type) ? BUILDINGS[b.type] : null;
         if (!def) {
           // Keep unrecognized building types from newer versions so re-saving does not lose them
-          town.unknownBuildings.push({ ...b });
-          maxBId = Math.max(maxBId, Math.floor(num(b.id, 0, 0)));
+          const x = b.x + offX, y = b.y + offY;
+          if (![b.x,b.y,b.w,b.h].every(Number.isInteger) || b.w < 1 || b.h < 1 || b.w > 4 || b.h > 4 || x < 0 || y < 0 || x+b.w > MAP_SIZE || y+b.h > MAP_SIZE) throw new Error('未知建築占地無效');
+          for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) {
+            if (town.bGrid[y+dy][x+dx] || town.road[y+dy][x+dx]) throw new Error('未知建築占地重疊');
+            town.bGrid[y+dy][x+dx] = bid;
+          }
+          town.unknownBuildings.push({ ...b, id: bid, x, y });
+          maxBId = Math.max(maxBId, bid);
           continue;
         }
         const bx = Math.floor(num(b.x, -1)) + offX;
         const by = Math.floor(num(b.y, -1)) + offY;
-        const bw = Math.floor(num(b.w, def.w || 1, 1, 4));
-        const bh = Math.floor(num(b.h, def.h || 1, 1, 4));
-        if (bx < 0 || by < 0 || bx + bw > MAP_SIZE || by + bh > MAP_SIZE) continue;
+        const bw = def.w, bh = def.h;
+        if (def.isRoad || !Number.isInteger(b.x) || !Number.isInteger(b.y) ||
+          (b.w != null && b.w !== bw) || (b.h != null && b.h !== bh) ||
+          bx < 0 || by < 0 || bx + bw > MAP_SIZE || by + bh > MAP_SIZE) throw new Error('存檔建築占地無效');
+        for (let dy = 0; dy < bh; dy++) for (let dx = 0; dx < bw; dx++) {
+          const x = bx + dx, y = by + dy;
+          if (town.bGrid[y][x] > 0 || town.road[y][x] > 0 || town.terrain[y][x] === TERRAIN.WATER || town.terrain[y][x] === TERRAIN.ROCK || town.terrain[y][x] === TERRAIN.FOREST) throw new Error('存檔建築與其他物件重疊');
+        }
         const extra = {};
         for (const [bk, bv] of Object.entries(b)) {
           if (!KNOWN_BUILDING_KEYS.has(bk)) extra[bk] = bv;
         }
-        const bid = Math.floor(num(b.id, maxBId + 1, 1));
         maxBId = Math.max(maxBId, bid);
         const nb = {
           id: bid, type: b.type, x: bx, y: by, w: bw, h: bh,

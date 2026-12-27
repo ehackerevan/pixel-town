@@ -1,0 +1,13 @@
+{
+  "name": "pixel-town",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Standalone offline pixel town simulation",
+  "scripts": {
+    "test": "node --test gameplay.test.cjs",
+    "test:browser": "node browser.test.cjs && node expansion.browser.test.cjs",
+    "verify": "npm test && npm run test:browser"
+  },
+  "engines": {"node": ">=20"},
+  "devDependencies": {"playwright": "1.65.2"}
+}
