@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="description" content="像素微鎮 PixelTown 2.5D — 溫馨田園 2:1 等距像素城鎮模擬遊戲與奇幻羊皮紙木雕介面。" />
-  <meta name="pixeltown-version" content="0.3.0" />
+  <meta name="pixeltown-version" content="0.3.1" />
   <title>像素微鎮 PixelTown 2.5D — 田園等距像素城鎮模擬</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%236fa847'/%3E%3Cpolygon points='2,8 8,2 14,8' fill='%23cf5c36'/%3E%3Crect x='4' y='8' width='8' height='6' fill='%23fbf1d9'/%3E%3Crect x='7' y='10' width='2' height='4' fill='%236e4526'/%3E%3C/svg%3E" />
   <style>
@@ -1295,7 +1295,7 @@
     { stage: 3, name: '四季奇觀完工', happy: 15, prodMult: 1.20, popCap: 8, nextCost: null, nextDesc: '' }
   ];
 
-  /* Endless Guild Commission Pool (activates after all starter quests are done) */
+  /* One-time guild development goals, unlocked after all starter quests are done. */
   const COMMISSION_POOL = [
     { id: 'c_decor',   title: '🌸 街區美化委託', desc: '小鎮擁有至少 4 件「🌸 造景」裝飾。',       progress: g => [g.buildings.filter(b => BUILDINGS[b.type]?.cat === 'decor').length, 4], reward: { gold: 130, wood: 16 } },
     { id: 'c_food',    title: '🌾 糧倉充盈委託', desc: '倉庫糧食儲備達到 160 以上。',              progress: g => [Math.floor(g.res.food), 160], reward: { gold: 150, stone: 18 } },
@@ -4125,24 +4125,44 @@
       box.querySelectorAll('[data-research]').forEach(b => b.addEventListener('click', () => this.buyResearch(b.dataset.research)));
     }
 
-    getActiveCommission() {
-      return COMMISSION_POOL[this.activeCommissionIdx % COMMISSION_POOL.length];
+    commissionState() {
+      const ext = this.saveExt ||= {}, raw = ext.commissionRewards;
+      const legacyCount = Number.isFinite(this.commissionsDone) ? Math.max(0, Math.min(COMMISSION_POOL.length, Math.floor(this.commissionsDone))) : 0;
+      const claimed = raw && Array.isArray(raw.claimed)
+        ? [...new Set(raw.claimed.filter(id => typeof id === 'string'))]
+        : COMMISSION_POOL.slice(0, legacyCount).map(cm => cm.id);
+      const state = ext.commissionRewards = { ...(raw && typeof raw === 'object' ? raw : {}), version: 1, claimed };
+      this.commissionsDone = COMMISSION_POOL.filter(cm => claimed.includes(cm.id)).length;
+      const next = COMMISSION_POOL.findIndex(cm => !claimed.includes(cm.id));
+      this.activeCommissionIdx = next === -1 ? COMMISSION_POOL.length : next;
+      return state;
     }
 
-    claimCommission() {
+    getActiveCommission() {
+      const state = this.commissionState();
+      return COMMISSION_POOL.find(cm => !state.claimed.includes(cm.id)) || null;
+    }
+
+    claimCommission(expectedId) {
       const cm = this.getActiveCommission();
+      if (!cm || cm.id !== expectedId || !QUESTS.every(q => this.completedQuests.includes(q.id))) return false;
       const [cur, max] = cm.progress(this);
       if (cur < max) return false;
+      const state = this.commissionState();
+      if (state.claimed.includes(cm.id)) return false;
+      // Consume the exact goal before awarding; stale click handlers cannot advance another goal.
+      state.claimed.push(cm.id);
       const rew = [];
       for (const [k, v] of Object.entries(cm.reward || {})) {
         this.res[k] = (this.res[k] || 0) + v;
         rew.push(`+${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : k === 'stone' ? '石' : '糧'}`);
       }
-      this.commissionsDone++;
-      this.activeCommissionIdx = (this.activeCommissionIdx + 1) % COMMISSION_POOL.length;
+      this.commissionState();
+      const saved = this.saveToStorage(true);
       this.sfx.playLevelUp();
       this.spawnBurst(this.cam.x, this.cam.y - 16, '#ffe052', 20);
       this.showToast(`🏆 商會委託完成「${cm.title}」！獲得 ${rew.join(' ')}`);
+      if (!saved) this.showToast('⚠️ 領獎進度尚未寫入本機，請匯出 JSON 保存。');
       this.refreshHud(); this.refreshBuildDock(); this.refreshQuests();
       return true;
     }
@@ -5221,6 +5241,10 @@
       const active = QUESTS.filter(q => !this.completedQuests.includes(q.id)).slice(0, 2);
       if (!active.length) {
         const cm = this.getActiveCommission();
+        if (!cm) {
+          box.innerHTML = `<div class="quest-item"><div class="quest-title">🏆 發展任務全部完成</div><div class="quest-desc">商會 ${COMMISSION_POOL.length} 項委託獎勵皆已領取，每項限領一次。繼續經營觀光與五日評鑑吧！</div></div>`;
+          return;
+        }
         const [cur, max] = cm.progress(this), pct = Math.min(100, Math.round((cur / max) * 100));
         const rew = Object.entries(cm.reward).map(([k, v]) => `+${v}${k === 'gold' ? 'G' : k === 'wood' ? '木' : k === 'stone' ? '石' : '糧'}`).join(' ');
         const ready = cur >= max;
@@ -5229,10 +5253,10 @@
             <div class="quest-title"><span>${cm.title}</span><span>${cur}/${max}</span></div>
             <div class="quest-desc">${cm.desc}</div>
             <div class="quest-bar"><div class="quest-bar-fill" style="width:${pct}%"></div></div>
-            <div class="quest-reward">商會委託（已完成 ${this.commissionsDone}）・獎勵：${rew}</div>
+            <div class="quest-reward">商會委託（已完成 ${this.commissionsDone}/${COMMISSION_POOL.length}；每項限領一次）・獎勵：${rew}</div>
             ${ready ? `<button id="btn-claim-comm" type="button" class="wood-btn active" style="width:100%;margin-top:5px;padding:2px 6px;font-size:11px;">🎁 領取委託獎勵</button>` : ''}
           </div>`;
-        box.querySelector('#btn-claim-comm')?.addEventListener('click', () => this.claimCommission());
+        box.querySelector('#btn-claim-comm')?.addEventListener('click', () => this.claimCommission(cm.id));
         return;
       }
       box.innerHTML = active.map(q => {
@@ -5633,6 +5657,7 @@
     }
 
     serialize() {
+      this.commissionState();
       const base = {
         ...(this.saveUnknownFields || {}),
         v: 3,
@@ -5717,6 +5742,7 @@
       town.hour = num(data.hour, 10.5, 0, 23.99);
       town.weather = (data.weather === 'rain' || data.weather === 'clear' || data.weather === 'snow') ? data.weather : 'clear';
       town.completedQuests = Array.isArray(data.completedQuests) ? data.completedQuests.filter(q => typeof q === 'string') : [];
+      town.commissionState();
       town.discoveredDistricts = Array.isArray(data.discoveredDistricts) ? data.discoveredDistricts.filter(d => typeof d === 'string') : [];
       town.activeDistricts = [];
       town.wishesFulfilled = Math.floor(num(data.wishesFulfilled, 0, 0));
